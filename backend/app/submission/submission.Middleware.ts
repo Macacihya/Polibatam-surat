@@ -75,6 +75,14 @@ class SubmissionMiddleware {
 
   async SchemaMiddleware(req: Request, res: Response, next: NextFunction) {
     try {
+      if (typeof req.body.template_values === "string") {
+        try {
+          req.body.template_values = JSON.parse(req.body.template_values);
+        } catch {
+          // keep as is
+        }
+      }
+
       const validate = await SubmissionSchema.parse(req.body);
 
       if (
