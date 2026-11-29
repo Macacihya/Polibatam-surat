@@ -8,6 +8,8 @@ moment.locale("id");
 
 const app = new App();
 const express = app.express;
+// Server entry
+
 
 const port = process.env.API_PORT || 3000;
 express.listen(port, () => {

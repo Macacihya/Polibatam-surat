@@ -16,6 +16,8 @@ export const SubmissionSchema = z.object({
 
   template_id: z.string().optional(),
   template_values: z.any().optional(),
+  document_source: z.string().optional(),
+  editor_content: z.string().optional(),
 
 
   list_consider: z.array(z.string()).default([]),

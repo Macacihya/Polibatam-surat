@@ -1,0 +1,281 @@
+@startuml
+' ========================================================
+' PAKSA TEKS VISIBILITAS + DAN - (HAPUS KOTAK & BULAT)
+' ========================================================
+skinparam classAttributeIconSize 0
+hide circle
+title UML CLASS DIAGRAM\nSistem Pengelolaan Surat Keputusan (SK) Polibatam\nArsitektur Domain Model, Controller, Service & Entity Database
+
+' ========================================================
+' STYLING & GRID ALIGNMENT CONFIGURATION
+' ========================================================
+skinparam defaultFontName "Segoe UI", Arial, sans-serif
+skinparam roundCorner 8
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam shadowing false
+skinparam padding 3
+
+skinparam class {
+    BackgroundColor White
+    ArrowColor #34495E
+    BorderColor #2C3E50
+    BorderThickness 1.5
+    HeaderBackgroundColor #F1F4F9
+}
+
+' ========================================================
+' ROW 1: CONTROLLERS & SERVICE (SEJAJAR DI ATAS)
+' ========================================================
+together {
+    class TemplateController <<controller>> {
+        - templateRepository: TemplateRepository
+        + Get(req: Request, res: Response): Promise<Response>
+        + GetById(req: Request, res: Response): Promise<Response>
+        + Create(req: Request, res: Response): Promise<Response>
+        + Edit(req: Request, res: Response): Promise<Response>
+        + Delete(req: Request, res: Response): Promise<Response>
+    }
+
+    class SubmissionController <<controller>> {
+        - submissionRepository: SubmissionRepository
+        + Get(req: Request, res: Response): Promise<Response>
+        + GetById(req: Request, res: Response): Promise<Response>
+        + Create(req: Request, res: Response): Promise<Response>
+        + Edit(req: Request, res: Response): Promise<Response>
+        + UpdateStatus(req: Request, res: Response): Promise<Response>
+        + Publish(req: Request, res: Response): Promise<Response>
+    }
+
+    class VerificationController <<controller>> {
+        - verificationRepo: VerificationRepository
+        - submissionRepo: SubmissionRepository
+        + GetStages(req: Request, res: Response): Promise<Response>
+        + GetApprovals(req: Request, res: Response): Promise<Response>
+        + Approve(req: Request, res: Response): Promise<Response>
+        + Reject(req: Request, res: Response): Promise<Response>
+        + AddVerifier(req: Request, res: Response): Promise<Response>
+        + RemoveVerifier(req: Request, res: Response): Promise<Response>
+    }
+
+    class DocxTemplateService <<service>> {
+        - templatePath: String
+        - outputPath: String
+        + submissionApproved(data: Payload): Promise<String>
+        + createDocumentList(items: Array, type: String): Array
+        + renderDynamicTemplate(tpl: Template, values: Json): Promise<String>
+    }
+}
+
+' ========================================================
+' ROW 2: ENTITAS INTI ALUR VERIFIKASI (SEJAJAR DI TENGAH)
+' ========================================================
+together {
+    class Template <<entity>> {
+        - id: String [PK]
+        - code: String [Unique]
+        - title: String
+        - type: String
+        - description: String
+        - filepath: String
+        - schema_fields: Json
+        - is_active: Boolean = true
+        - is_deleted: Boolean = false
+        - created_at: DateTime
+        - updated_at: DateTime
+        __
+        + validateValues(data: Json): Boolean
+        + getFieldKeys(): Array<String>
+    }
+
+    class Submission <<entity>> {
+        - id: String [PK]
+        - no: Int [AutoInc]
+        - title: String
+        - type: String
+        - filepath: String
+        - pickup_plan: Date
+        - template_id: String [FK]
+        - template_values: Json
+        - list_consider: Json
+        - list_observe: Json
+        - list_decide: Json
+        - status: SubmissionStatus
+        - current_stage: Int = 1
+        - total_stages: Int = 3
+        - creator_id: String [FK]
+        - modifier_id: String [FK]
+        - is_deleted: Boolean = false
+        - created_at: DateTime
+        - updated_at: DateTime
+        __
+        + advanceStage(): Void
+        + setApproved(): Void
+        + setRejected(reason: String): Void
+    }
+
+    class SubmissionVerification <<entity>> {
+        - id: String [PK]
+        - submission_id: String [FK]
+        - stage: Int (1, 2, 3)
+        - stage_name: String
+        - verifier_id: String [FK]
+        - status: String = "PENDING"
+        - remarks: String
+        - acted_at: DateTime
+        - created_at: DateTime
+        __
+        + approve(remarks: String): Void
+        + reject(remarks: String): Void
+    }
+
+    class VerificationStage <<entity>> {
+        - id: Int [PK] (1, 2, 3)
+        - name: String
+        - description: String
+        - is_by_unit: Boolean = false
+        - created_at: DateTime
+        - updated_at: DateTime
+        __
+        + getVerifiers(): Array<User>
+    }
+
+    class User <<entity>> {
+        - id: String [PK]
+        - nip: String [Unique]
+        - nama: String
+        - email: String
+        - staff: String
+        - unit: String
+        - status_karyawan: String
+        - is_admin: Boolean = false
+        - is_deleted: Boolean = false
+        - created_at: DateTime
+        - updated_at: DateTime
+        __
+        + isVerifier(stage: Int): Boolean
+        + getFullNameWithTitle(): String
+    }
+}
+
+' ========================================================
+' ROW 3: ENTITAS PENDUKUNG (SEJAJAR DI BAWAH)
+' ========================================================
+together {
+    class Document <<entity>> {
+        - id: String [PK]
+        - type: DocumentType
+        - code: String (Nomor SK)
+        - name: String
+        - date: DateTime
+        - filepath: String (PDF Sah)
+        - remarks: String
+        - submission_id: String [FK]
+        - creator_id: String [FK]
+        - is_deleted: Boolean = false
+        __
+        + getDownloadUrl(): String
+    }
+
+    class SubmissionLog <<entity>> {
+        - id: String [PK]
+        - submission_id: String [FK]
+        - status: String
+        - remarks: String
+        - reject_remarks: String
+        - creator_id: String [FK]
+        - created_at: DateTime
+        __
+        + getAuditSummary(): String
+    }
+
+    class Notification <<entity>> {
+        - id: String [PK]
+        - user_id: String [FK]
+        - title: String
+        - message: String
+        - link: String
+        - is_read: Boolean = false
+        - created_at: DateTime
+        __
+        + markAsRead(): Void
+    }
+
+    class Unit <<entity>> {
+        - id: String [PK]
+        - name: String [Unique]
+        - leader_id: String [FK]
+        - created_at: DateTime
+        - is_deleted: Boolean = false
+        __
+        + getLeaderUser(): User
+    }
+}
+
+' ========================================================
+' HIDDEN ANCHORS (MENGUNCI STRUKTUR GRID SEJAJAR)
+' ========================================================
+' Horizontal row alignment
+TemplateController -[hidden]right-> SubmissionController
+SubmissionController -[hidden]right-> VerificationController
+VerificationController -[hidden]right-> DocxTemplateService
+
+Template -[hidden]right-> Submission
+Submission -[hidden]right-> SubmissionVerification
+SubmissionVerification -[hidden]right-> VerificationStage
+VerificationStage -[hidden]right-> User
+
+Document -[hidden]right-> SubmissionLog
+SubmissionLog -[hidden]right-> Notification
+Notification -[hidden]right-> Unit
+
+' Vertical column alignment
+TemplateController -[hidden]down-> Template
+Template -[hidden]down-> Document
+
+SubmissionController -[hidden]down-> Submission
+Submission -[hidden]down-> SubmissionLog
+
+VerificationController -[hidden]down-> SubmissionVerification
+SubmissionVerification -[hidden]down-> Notification
+
+User -[hidden]down-> Unit
+
+' ========================================================
+' LOGICAL RELATIONSHIPS & CONNECTORS
+' ========================================================
+' Controllers to Entities
+TemplateController ..> Template : manages
+SubmissionController ..> Submission : controls
+VerificationController ..> SubmissionVerification : operates
+
+' Service dependencies
+VerificationController ..> DocxTemplateService : triggers on stage 3
+DocxTemplateService ..> Submission : renders .docx
+
+' Row 2 Core Workflow Relationships
+Template "1" <-- "0..*" Submission : digunakan oleh
+Submission "1" *-right- "1..3" SubmissionVerification : memiliki alur tahap
+SubmissionVerification "0..*" -right-> "1" VerificationStage : mengacu tahap
+VerificationStage "1" -right-> "0..*" User : ditugaskan ke
+
+' Vertical Relationships to Row 3
+Submission "1" --> "0..1" Document : diterbitkan menjadi
+Submission "1" *-- "0..*" SubmissionLog : mencatat jejak audit
+Notification "0..*" -right-> "1" User : menerima notifikasi
+SubmissionVerification ..> Notification : men-generate
+Unit "1" <-- "0..1" User : memimpin unit
+
+legend bottom left
+  <b>KETERANGAN VISIBILITAS & NOTASI STANDAR UML:</b>
+  - <b>- (Private)</b>: Atribut data privat (Standar Enkapsulasi OOP murni / Information Hiding).
+  - <b>+ (Public)</b>: Operasi/method fungsi yang dapat diakses publik dari luar kelas.
+  - <b><<controller>></b>: Kelas pengatur antarmuka API (Express.js Controller).
+  - <b><<service>></b>: Kelas pemroses berkas dokumen dinamis (Docxtemplater).
+  - <b><<entity>></b>: Kelas model entitas data PostgreSQL (Prisma ORM).
+  - <b>Komposisi (Filled Diamond)</b>: Relasi kepemilikan kuat (cascade delete pada tahap verifikasi dan log audit).
+  - <b>Multiplicity</b>: 1 (Tepat satu), 0..1 (Nol atau satu), 1..3 (Rentang tahap), 0..* (Nol hingga banyak).
+endlegend
+
+@enduml

@@ -46,6 +46,24 @@ class AuthController {
           staff: "Tenaga Pendidik",
           status_karyawan: "Dosen Tetap",
         },
+        budi: {
+          nip: "dosen",
+          nama: "Dr. Budi Santoso, M.Kom (Dummy)",
+          email: "dosen@polibatam.ac.id",
+          is_admin: false,
+          unit: "Jurusan Teknik Informatika",
+          staff: "Tenaga Pendidik",
+          status_karyawan: "Dosen Tetap",
+        },
+        budisantoso: {
+          nip: "dosen",
+          nama: "Dr. Budi Santoso, M.Kom (Dummy)",
+          email: "dosen@polibatam.ac.id",
+          is_admin: false,
+          unit: "Jurusan Teknik Informatika",
+          staff: "Tenaga Pendidik",
+          status_karyawan: "Dosen Tetap",
+        },
         // Verifikator Tahap 1: Verifikasi Unit
         "198001012005": {
           nip: "198001012005",

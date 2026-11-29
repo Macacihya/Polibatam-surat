@@ -21,6 +21,7 @@ const protectedRoutes = Router()
   .use("/notification", NotificationRoute)
   .use("/regulation", RegulationRoute)
   .use("/verification", VerificationRoute)
-  .use("/templates", TemplateRoute);
+  .use("/templates", TemplateRoute)
+  .use("/template", TemplateRoute);
 
 export { protectedRoutes };

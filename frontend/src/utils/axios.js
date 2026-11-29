@@ -2,9 +2,14 @@ import axios from 'axios'
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
-  headers: {
-    'Authorization': 'Bearer ' + localStorage.getItem('App-Token'),
-  },
+})
+
+axiosInstance.interceptors.request.use(config => {
+  const token = localStorage.getItem('App-Token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
 })
 
 axiosInstance.interceptors.response.use(
