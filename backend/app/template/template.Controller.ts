@@ -1,14 +1,28 @@
-
+import { Request, Response } from "express";
+import { Ok, ErrorResponse } from "../../utils/api-response";
 import templateRepository from "./template.Repository";
 
 class TemplateController {
   async Get(req: Request, res: Response) {
     try {
       const { search, type, is_active } = req.query;
+      const cleanType =
+        type && type !== "null" && type !== "undefined" && type !== "Semua" && type !== ""
+          ? String(type)
+          : undefined;
+      const cleanSearch =
+        search && search !== "null" && search !== "undefined" && search !== ""
+          ? String(search)
+          : undefined;
+      const cleanIsActive =
+        is_active !== undefined && is_active !== "" && is_active !== "null"
+          ? String(is_active) === "true"
+          : undefined;
+
       const data = await templateRepository.FetchAll({
-        search: search ? String(search) : undefined,
-        type: type ? String(type) : undefined,
-        is_active: is_active !== undefined ? is_active === "true" : undefined,
+        search: cleanSearch,
+        type: cleanType,
+        is_active: cleanIsActive,
       });
 
       return Ok({ res, data });

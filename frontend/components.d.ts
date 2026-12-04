@@ -58,5 +58,6 @@ declare module 'vue' {
     TiptapEditor: typeof import('./src/@core/components/TiptapEditor.vue')['default']
     VerificationStepper: typeof import('./src/components/molecules/VerificationStepper.vue')['default']
     VueApexCharts: typeof import('vue3-apexcharts')['default']
+    WordDocumentEditor: typeof import('./src/components/organisms/submission/WordDocumentEditor.vue')['default']
   }
 }

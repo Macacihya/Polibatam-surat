@@ -195,6 +195,8 @@ model tbl_submission {
   template        tbm_template? @relation(fields: [template_id], references: [id])
   template_values Json?
 
+  document_source String?   @default("TEMPLATE")
+  editor_content  String?   @db.Text
 
   list_consider Json?
   list_observe  Json?

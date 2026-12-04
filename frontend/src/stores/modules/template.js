@@ -1,0 +1,163 @@
+import axiosInstance from "@/utils/axios";
+import { toast } from "vue-sonner";
+
+const template = {
+  namespaced: true,
+  state: {
+    loading: {
+      templates: false,
+      template: false,
+      action: false,
+    },
+    templates: [],
+    template: null,
+    filter: {
+      search: "",
+      type: null,
+      is_active: undefined,
+    },
+  },
+  mutations: {
+    SET_IS_LOADING(state, { key, value }) {
+      state.loading[key] = value;
+    },
+    SET_TEMPLATES(state, payload) {
+      state.templates = payload;
+    },
+    SET_TEMPLATE(state, payload) {
+      state.template = payload;
+    },
+    SET_FILTER(state, payload) {
+      state.filter = { ...state.filter, ...payload };
+    },
+  },
+  actions: {
+    GetTemplates: async (context, params = {}) => {
+      context.commit("SET_IS_LOADING", { key: "templates", value: true });
+
+      try {
+        const raw = { ...context.state.filter, ...params };
+        const queryParams = {};
+        if (raw.search) queryParams.search = raw.search;
+        if (raw.type && raw.type !== "Semua" && raw.type !== "null") queryParams.type = raw.type;
+        if (raw.is_active !== undefined && raw.is_active !== null) queryParams.is_active = raw.is_active;
+
+        const result = await axiosInstance({
+          url: "/templates",
+          method: "GET",
+          params: queryParams,
+        });
+
+        context.commit("SET_TEMPLATES", result.data.data || []);
+        return result.data.data;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal mengambil daftar template");
+      } finally {
+        context.commit("SET_IS_LOADING", { key: "templates", value: false });
+      }
+    },
+
+    GetTemplate: async (context, id) => {
+      context.commit("SET_IS_LOADING", { key: "template", value: true });
+
+      try {
+        const result = await axiosInstance({
+          url: `/templates/${id}`,
+          method: "GET",
+        });
+
+        context.commit("SET_TEMPLATE", result.data.data);
+        return result.data.data;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal mengambil detail template");
+      } finally {
+        context.commit("SET_IS_LOADING", { key: "template", value: false });
+      }
+    },
+
+    CreateTemplate: async (context, formData) => {
+      context.commit("SET_IS_LOADING", { key: "action", value: true });
+
+      try {
+        const result = await axiosInstance({
+          url: "/templates",
+          method: "POST",
+          data: formData,
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        });
+
+        toast.success(result.data.message || "Template berhasil dibuat");
+        await context.dispatch("GetTemplates");
+        return true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal membuat template");
+        return false;
+      } finally {
+        context.commit("SET_IS_LOADING", { key: "action", value: false });
+      }
+    },
+
+    UpdateTemplate: async (context, { id, formData }) => {
+      context.commit("SET_IS_LOADING", { key: "action", value: true });
+
+      try {
+        const result = await axiosInstance({
+          url: `/templates/${id}`,
+          method: "PUT",
+          data: formData,
+          headers: formData instanceof FormData ? { "Content-Type": "multipart/form-data" } : {},
+        });
+
+        toast.success(result.data.message || "Template berhasil diperbarui");
+        await context.dispatch("GetTemplates");
+        return true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal memperbarui template");
+        return false;
+      } finally {
+        context.commit("SET_IS_LOADING", { key: "action", value: false });
+      }
+    },
+
+    ToggleStatus: async (context, { id, is_active }) => {
+      try {
+        await axiosInstance({
+          url: `/templates/${id}`,
+          method: "PUT",
+          data: { is_active },
+        });
+
+        toast.success(`Template ${is_active ? "diaktifkan" : "dinonaktifkan"}`);
+        await context.dispatch("GetTemplates");
+        return true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal mengubah status template");
+        return false;
+      }
+    },
+
+    DeleteTemplate: async (context, id) => {
+      context.commit("SET_IS_LOADING", { key: "action", value: true });
+
+      try {
+        const result = await axiosInstance({
+          url: `/templates/${id}`,
+          method: "DELETE",
+        });
+
+        toast.success(result.data.message || "Template berhasil dihapus");
+        await context.dispatch("GetTemplates");
+        return true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal menghapus template");
+        return false;
+      } finally {
+        context.commit("SET_IS_LOADING", { key: "action", value: false });
+      }
+    },
+  },
+};
+
+export default template;
