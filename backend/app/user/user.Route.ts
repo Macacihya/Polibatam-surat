@@ -2,11 +2,14 @@ import { Router } from "express";
 
 import UserController from "./user.Controller";
 import { RequireAdmin } from "../../middlewares/auth";
+import { UploadDocument } from "../../utils/multer";
 
 const UserRoute = Router()
   .post("/generate", RequireAdmin, UserController.GenerateUser)
 
   .put("/role/:id", RequireAdmin, UserController.ToggleUserRole)
+  .get("/profile", UserController.GetProfile)
+  .put("/profile", UploadDocument.single("tte_file"), UserController.UpdateProfile)
 
   .get("/", UserController.GetUser)
   .get("/:id", UserController.GetUserByNIP)

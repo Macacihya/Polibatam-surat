@@ -51,6 +51,7 @@ model tbm_user {
   is_admin              Boolean @default(false)
   role                  String  @default("PEGAWAI")
   is_active             Boolean @default(true)
+  tte_link              String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -134,9 +135,10 @@ model tbl_document {
   type     String    @default("SURAT_KEPUTUSAN")
   date     DateTime? @default(now())
   filepath String?
-  code     String?
-  name     String?
-  remarks  String?      @default("")
+  code            String?
+  name            String?
+  remarks         String? @default("")
+  barcode_payload String? @db.Text
 
   creator_id String?
   creator    tbm_user? @relation("tbl_document_creator", fields: [creator_id], references: [id])

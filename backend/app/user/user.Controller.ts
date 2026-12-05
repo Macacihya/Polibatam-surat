@@ -6,6 +6,7 @@ import { PolibatamPegawai } from "../../types";
 import UserRepository from "./user.Repository";
 import { tbm_user } from "@prisma/client";
 import { PolibatamAct } from "../../lib/polibatam";
+import verificationRepository from "../verification/verification.Repository";
 
 class UserController {
   async GenerateUser(req: Request, res: Response) {
@@ -59,6 +60,7 @@ class UserController {
           is_admin: admins.includes(item.NIP),
           role: admins.includes(item.NIP) ? "ADMIN" : "PEGAWAI",
           is_active: true,
+          tte_link: null,
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,
@@ -119,6 +121,47 @@ class UserController {
       const actor = req.cookies?.user;
       const result = await UserRepository.DeleteUser(id, actor?.id);
       return Ok({ res, data: result, message: "Pengguna berhasil dinonaktifkan/dihapus." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async GetProfile(req: Request, res: Response) {
+    try {
+      const user = req.cookies.user;
+      const fresh = await UserRepository.FetchUserByNIP(user.nip);
+      const verifier_stages = await verificationRepository.GetUserVerifierStages(
+        fresh || user
+      );
+      return Ok({
+        res,
+        data: {
+          ...(fresh || user),
+          verifier_stages,
+        },
+      });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async UpdateProfile(req: Request, res: Response) {
+    try {
+      const user = req.cookies.user;
+      const { tte_link, email, line_number } = req.body || {};
+      const nextTteLink = req.file ? req.file.filename : tte_link;
+
+      const updated = await UserRepository.UpdateMyProfile(user.id, {
+        tte_link: nextTteLink,
+        email,
+        line_number,
+      });
+
+      return Ok({
+        res,
+        data: updated,
+        message: "Profil dan link TTE berhasil diperbarui.",
+      });
     } catch (error) {
       return ErrorResponse({ res, error });
     }

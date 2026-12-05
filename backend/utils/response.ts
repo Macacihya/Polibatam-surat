@@ -7,6 +7,7 @@ const KEY_FILEPATH_LIST: string[] = [
   "photo",
   "filepath",
   "filepath_attachment",
+  "tte_link",
 ];
 const KEY_PATH_STRINGIFY_LIST: string[] = ["employee"];
 const KEY_DELETE_LIST: string[] = ["password", "is_deleted"];

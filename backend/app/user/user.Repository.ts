@@ -18,7 +18,13 @@ class UserRepository {
     for (const user of users) {
       if (!user.nip) continue;
 
-      const { role: _omitRole, is_admin: _omitAdmin, is_active: _omitActive, ...profileFields } = user;
+      const {
+        role: _omitRole,
+        is_admin: _omitAdmin,
+        is_active: _omitActive,
+        tte_link: _omitTte,
+        ...profileFields
+      } = user;
       await prisma.tbm_user.upsert({
         where: { nip: user.nip },
         update: profileFields,
@@ -302,6 +308,48 @@ class UserRepository {
           role: nextRole,
         },
       });
+    });
+  }
+
+  async UpdateMyProfile(
+    userId: string,
+    data: {
+      tte_link?: string | null;
+      email?: string | null;
+      line_number?: string | null;
+    }
+  ) {
+    const existing = await prisma.tbm_user.findFirst({
+      where: { id: userId, is_deleted: false },
+    });
+    if (!existing) throw new Error("Pengguna tidak ditemukan.");
+
+    let normalizedTte: string | null | undefined = undefined;
+    if (data.tte_link !== undefined) {
+      const raw = data.tte_link === null ? "" : String(data.tte_link).trim();
+      if (!raw) {
+        normalizedTte = null;
+      } else if (/^https?:\/\//i.test(raw)) {
+        try {
+          new URL(raw);
+          normalizedTte = raw;
+        } catch {
+          throw new Error(
+            "Format link TTE tidak valid (harus berupa URL http/https yang sah)."
+          );
+        }
+      } else {
+        normalizedTte = raw.replace(/^\/?(repository\/)?/, "");
+      }
+    }
+
+    return await prisma.tbm_user.update({
+      where: { id: existing.id },
+      data: {
+        ...(normalizedTte !== undefined && { tte_link: normalizedTte }),
+        ...(data.email !== undefined && { email: data.email }),
+        ...(data.line_number !== undefined && { line_number: data.line_number }),
+      },
     });
   }
 }
