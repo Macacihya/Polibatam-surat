@@ -68,10 +68,32 @@ class SubmissionRepository {
         return this.buildResponse(results, count, page, page_size, meta);
       }
 
-      // Non-admins: creator or assigned verifier
+      // Non-admins: creator, assigned verifier, or tagged user/group/unit (non-draft)
+      const taggedOR: Prisma.tbl_submissionWhereInput[] = [
+        { users: { some: { user_id: user.id } } },
+        {
+          groups: {
+            some: {
+              group: {
+                users: { some: { user_id: user.id } },
+              },
+            },
+          },
+        },
+      ];
+      if (user.unit && user.unit.trim() !== "") {
+        taggedOR.push({ units: { some: { unit_name: user.unit } } });
+      }
+
       const accessOR: Prisma.tbl_submissionWhereInput[] = [
         { creator_id: user.id },
         { verifications: { some: { verifier_id: user.id } } },
+        {
+          AND: [
+            { status: { not: SubmissionStatus.DRAFT } },
+            { OR: taggedOR },
+          ],
+        },
       ];
 
       const where: Prisma.tbl_submissionWhereInput = {

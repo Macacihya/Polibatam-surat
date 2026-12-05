@@ -82,11 +82,34 @@ class SubmissionController {
         isStageVerifier = Boolean(stageVerifier);
       }
 
-      if (!isAdminOrTuOrPimpinan && !isCreator && !isAssignedVerifier && !isStageVerifier) {
+      let isTagged = false;
+      if (submission.status !== "DRAFT" && user?.id) {
+        const directUser = submission.users?.some((u: any) => u.user_id === user.id);
+        const directUnit =
+          Boolean(user.unit?.trim()) &&
+          submission.units?.some((u: any) => u.unit_name === user.unit);
+        let viaGroup = false;
+        const groupIds = (submission.groups || []).map((g: any) => g.group_id);
+        if (!directUser && !directUnit && groupIds.length > 0) {
+          const membership = await prisma.tbm_group_user.findFirst({
+            where: { user_id: user.id, group_id: { in: groupIds } },
+          });
+          viaGroup = Boolean(membership);
+        }
+        isTagged = Boolean(directUser || directUnit || viaGroup);
+      }
+
+      if (
+        !isAdminOrTuOrPimpinan &&
+        !isCreator &&
+        !isAssignedVerifier &&
+        !isStageVerifier &&
+        !isTagged
+      ) {
         throw new Error("Anda tidak memiliki hak akses untuk melihat pengajuan ini.");
       }
 
-      return Ok({ res, data: submission });
+      return Ok({ res, data: { ...submission, is_tagged: isTagged } });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
