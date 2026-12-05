@@ -215,8 +215,16 @@ class DocumentRepository {
     };
   }
 
-  async store({ body, creator }: { body: DocumentSchema; creator: tbm_user }) {
-    return await prisma.$transaction(async (tx) => {
+  async store({
+    body,
+    creator,
+    tx: externalTx,
+  }: {
+    body: DocumentSchema;
+    creator: tbm_user;
+    tx?: Prisma.TransactionClient;
+  }) {
+    const run = async (tx: Prisma.TransactionClient) => {
       const { groups, users, units, ...data } = body;
 
       const document = await tx.tbl_document.create({
@@ -260,7 +268,9 @@ class DocumentRepository {
       }
 
       return document;
-    });
+    };
+
+    return externalTx ? run(externalTx) : prisma.$transaction(run);
   }
 
   async update({

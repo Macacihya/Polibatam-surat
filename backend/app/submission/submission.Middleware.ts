@@ -165,6 +165,10 @@ class SubmissionMiddleware {
       const submission = await submissionRepository.FetchById(submission_id);
       if (!submission) throw new Error("Submission not found.");
 
+      if (!req.body.filepath && submission.filepath) {
+        req.body.filepath = submission.filepath;
+      }
+
       const validate = await SubmissionPublishSchema.parse(req.body);
       if (
         validate.users.length == 0 &&

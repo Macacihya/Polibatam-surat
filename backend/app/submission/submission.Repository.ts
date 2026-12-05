@@ -12,6 +12,8 @@ import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
 import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
 import { notifyUsersByEmail } from "../../utils/mailer";
+import { generateDocumentBarcode } from "../../utils/barcode";
+import { generateOfficialPdf } from "../../utils/pdf-generator";
 
 type PendingEmail = {
   userIds: string[];
@@ -1359,42 +1361,120 @@ class SubmissionRepository {
         users: true,
         groups: true,
         units: true,
+        creator: true,
+        verifications: {
+          include: { verifier: true },
+          orderBy: { stage: "desc" },
+        },
       },
     });
+    if (!submissionRelations) {
+      throw new Error("Pengajuan tidak ditemukan.");
+    }
 
     const submissionUsers =
-      submissionRelations?.users?.map((u: any) => u.user_id) ?? [];
+      submissionRelations.users?.map((u: any) => u.user_id) ?? [];
     const submissionGroups =
-      submissionRelations?.groups?.map((g: any) => g.group_id) ?? [];
+      submissionRelations.groups?.map((g: any) => g.group_id) ?? [];
     const submissionUnits =
-      submissionRelations?.units?.map((u: any) => u.unit_name) ?? [];
+      submissionRelations.units?.map((u: any) => u.unit_name) ?? [];
 
-    const pendingEmails: PendingEmail[] = [];
-    const result = await prisma.$transaction(async (tx) => {
-      const resolvedType =
-        data.type || submissionRelations?.type || "SURAT_KEPUTUSAN";
-      const resolvedUnits =
-        data.units && data.units.length > 0 ? data.units : submissionUnits;
+    const resolvedType =
+      data.type || submissionRelations.type || "SURAT_KEPUTUSAN";
+    const resolvedUnits =
+      data.units && data.units.length > 0 ? data.units : submissionUnits;
 
-      let finalCode = (data.code || "").trim();
-      if (!finalCode || data.auto_number) {
-        const generated = await numberingRepository.consumeNextNumber(
+    let finalCode = (data.code || "").trim();
+    if (!finalCode || data.auto_number) {
+      const generated = await prisma.$transaction((tx) =>
+        numberingRepository.consumeNextNumber(
           tx,
           resolvedType,
           resolvedUnits[0]
-        );
-        if (!finalCode) {
-          finalCode = generated.code;
-        }
+        )
+      );
+      if (!finalCode) {
+        finalCode = generated.code;
       }
+    }
 
+    const approvedSigner = submissionRelations.verifications.find(
+      (v) => v.status === "APPROVED" && v.verifier
+    )?.verifier;
+    const signer = approvedSigner || submissionRelations.creator || creator;
+
+    const dateText = new Date(data.date).toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+
+    const barcode = await generateDocumentBarcode({
+      document_id: submission_id,
+      nama: signer.nama,
+      nik: signer.nip,
+      judul_dokumen: data.title,
+      nomor_surat: finalCode,
+      tanggal_terbit: dateText,
+      tte_link: signer.tte_link,
+    });
+
+    const sourceFilepath = (
+      data.filepath ||
+      submissionRelations.filepath ||
+      ""
+    ).trim();
+
+    let finalFilepath = sourceFilepath;
+    if (!sourceFilepath.toLowerCase().endsWith(".pdf")) {
+      const toHtmlList = (label: string, val: Prisma.JsonValue | null | undefined) =>
+        Array.isArray(val) && val.length > 0
+          ? `<p><strong>${label}:</strong></p><ol>${val.map((i) => `<li>${String(i)}</li>`).join("")}</ol>`
+          : "";
+
+      const structuredHtml =
+        !submissionRelations.editor_content && !sourceFilepath
+          ? [
+              toHtmlList("Menimbang", submissionRelations.list_consider),
+              toHtmlList("Mengingat", submissionRelations.list_observe),
+              toHtmlList("Memutuskan", submissionRelations.list_decide),
+            ]
+              .filter(Boolean)
+              .join("")
+          : null;
+
+      const generatedPdf = await generateOfficialPdf({
+        outputFilename: `SK-${submission_id}-${Date.now()}.pdf`,
+        title: data.title,
+        code: finalCode,
+        type: resolvedType,
+        dateText,
+        bodyHtml: submissionRelations.editor_content || structuredHtml,
+        docxFilepath: sourceFilepath || null,
+        signerName: signer.nama,
+        signerNip: signer.nip,
+        signerRole:
+          signer.staff ||
+          normalizeUserRole(signer) ||
+          "Penandatangan",
+        tteLink: signer.tte_link,
+        qrDataUrl: barcode.qrDataUrl,
+        qrFilePath: barcode.qrFilePath,
+      });
+      finalFilepath = generatedPdf.pdfRelativePath;
+    }
+
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       await documentRepository.store({
         body: {
           type: resolvedType,
           code: finalCode,
           name: data.title,
           date: data.date,
-          filepath: data.filepath,
+          filepath: finalFilepath,
+          pdf_filepath: finalFilepath,
+          barcode_payload: barcode.payloadJson,
 
           // If the publish payload provides tags, use them; otherwise
           // fall back to the tags already attached to the submission.
@@ -1413,12 +1493,13 @@ class SubmissionRepository {
           submission_id,
         },
         creator,
+        tx,
       });
 
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         data: {
-          filepath: data.filepath,
+          filepath: finalFilepath,
           status: SubmissionStatus.PUBLISHED,
           published_at: new Date(),
         },
@@ -1426,7 +1507,7 @@ class SubmissionRepository {
 
       await this.recordDocumentVersion(tx, {
         submissionId: submission.id,
-        filepath: data.filepath,
+        filepath: finalFilepath,
         editorContent: submission.editor_content,
         status: SubmissionStatus.PUBLISHED,
         creatorId: creator.id,
