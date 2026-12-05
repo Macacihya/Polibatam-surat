@@ -12,12 +12,14 @@ import VerificationRoute from "../app/verification/verification.Route";
 import TemplateRoute from "../app/template/template.Route";
 import DocumentTypeRoute from "../app/document-type/document-type.Route";
 import NumberingRoute from "../app/numbering/numbering.Route";
+import BackupRoute from "../app/backup/backup.Route";
 
 const protectedRoutes = Router()
   .use("/dashboard", DashboardRoute)
   .use("/document", DocumentRoute)
   .use("/document-types", DocumentTypeRoute)
   .use("/numbering", NumberingRoute)
+  .use("/backup", BackupRoute)
   .use("/submission", SubmissionRoute)
   .use("/group", GroupRoute)
   .use("/unit", UnitRoute)

@@ -9,3 +9,4 @@ LAPORAN_*.md
 node_modules/
 /package.json
 /pnpm-lock.yaml
+backend/backups/*.zip
