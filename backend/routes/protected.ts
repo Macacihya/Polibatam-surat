@@ -10,10 +10,12 @@ import { RegulationRoute } from "../app/regulation/regulation.Route";
 import NotificationRoute from "../app/notification/notification.Route";
 import VerificationRoute from "../app/verification/verification.Route";
 import TemplateRoute from "../app/template/template.Route";
+import DocumentTypeRoute from "../app/document-type/document-type.Route";
 
 const protectedRoutes = Router()
   .use("/dashboard", DashboardRoute)
   .use("/document", DocumentRoute)
+  .use("/document-types", DocumentTypeRoute)
   .use("/submission", SubmissionRoute)
   .use("/group", GroupRoute)
   .use("/unit", UnitRoute)

@@ -167,6 +167,23 @@ async function main() {
     }
   }
 
+  // 5. Master Jenis Naskah Dinas
+  const docTypes = [
+    { code: "SK_HONOR", name: "SK Honor", description: "Surat Keputusan dengan honorarium" },
+    { code: "SK_NON_HONOR", name: "SK Non-Honor", description: "Surat Keputusan tanpa honorarium" },
+    { code: "PERDIR", name: "Perdir", description: "Peraturan Direktur Politeknik Negeri Batam" },
+    { code: "SURAT_TUGAS", name: "Surat Tugas", description: "Surat Tugas Pegawai/Dosen" },
+    { code: "SURAT_KEPUTUSAN", name: "Surat Keputusan", description: "Surat Keputusan Umum" },
+  ];
+
+  for (const dt of docTypes) {
+    await prisma.tbm_document_type.upsert({
+      where: { code: dt.code },
+      update: {},
+      create: dt,
+    });
+  }
+
   console.log("Seeding data dummy berhasil!");
 }
 

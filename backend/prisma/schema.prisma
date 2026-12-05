@@ -346,3 +346,14 @@ model tbm_template {
   submissions   tbl_submission[]
 }
 
+model tbm_document_type {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+}
+
