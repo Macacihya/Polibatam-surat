@@ -1,5 +1,10 @@
 import { Request, Response } from "express";
-import { ErrorResponse, Ok } from "../../utils/api-response";
+import {
+  ErrorResponse,
+  Forbidden,
+  NotFound,
+  Ok,
+} from "../../utils/api-response";
 
 import DocumentRepository from "./document.Repository";
 import { tbm_user } from "@prisma/client";
@@ -36,6 +41,44 @@ class DocumentController {
       const document = await DocumentRepository.fetchById(id);
 
       return Ok({ res, data: document });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async download(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const result = await DocumentRepository.getAuthorizedDownload(
+        id,
+        req.cookies.user
+      );
+
+      if (result.status === "not_found") {
+        return NotFound({ res, message: "Dokumen tidak ditemukan." });
+      }
+      if (result.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk mengunduh dokumen ini.",
+        });
+      }
+      if (result.status === "file_missing") {
+        return NotFound({
+          res,
+          message: "Berkas dokumen resmi belum tersedia di server.",
+        });
+      }
+
+      res.setHeader(
+        "Content-Type",
+        result.isPdf ? "application/pdf" : "application/octet-stream"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${result.filename}"`
+      );
+      return res.status(200).download(result.filePath, result.filename);
     } catch (error) {
       return ErrorResponse({ res, error });
     }

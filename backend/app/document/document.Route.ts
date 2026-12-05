@@ -7,6 +7,7 @@ import { USER_ROLE } from "../../constants";
 
 const DocumentRoute = Router()
   .get("/", DocumentController.get)
+  .get("/:id/download", DocumentController.download)
   .get("/:id", DocumentController.getById)
   .post(
     "/",

@@ -1,5 +1,9 @@
 import { Prisma, tbl_document, tbm_user } from "@prisma/client";
+import fs from "fs";
+import path from "path";
 import prisma from "../../lib/prisma";
+import { USER_ROLE, normalizeUserRole } from "../../constants";
+import { resolvePublicDocxPath } from "../../utils/docx-editor";
 
 import { DocumentSchema } from "./document.Schema";
 import moment from "moment";
@@ -271,6 +275,91 @@ class DocumentRepository {
     };
 
     return externalTx ? run(externalTx) : prisma.$transaction(run);
+  }
+
+  async getAuthorizedDownload(id: string, user: tbm_user) {
+    const document = await prisma.tbl_document.findFirst({
+      where: { id, is_deleted: false },
+      include: {
+        users: { select: { user_id: true } },
+        groups: {
+          select: {
+            group: { select: { users: { select: { user_id: true } } } },
+          },
+        },
+        units: { select: { unit_name: true } },
+      },
+    });
+
+    if (!document) {
+      return { status: "not_found" as const };
+    }
+
+    const role = normalizeUserRole(user);
+    const isPrivileged =
+      Boolean(user.is_admin) ||
+      role === USER_ROLE.ADMIN ||
+      role === USER_ROLE.STAFF_TU ||
+      role === USER_ROLE.PIMPINAN;
+
+    let authorized =
+      isPrivileged ||
+      document.creator_id === user.id ||
+      document.users.some((u) => u.user_id === user.id) ||
+      document.groups.some((g) =>
+        g.group?.users.some((gu) => gu.user_id === user.id)
+      ) ||
+      Boolean(
+        user.unit &&
+          document.units.some((u) => u.unit_name === user.unit)
+      );
+
+    if (!authorized && document.units.length > 0) {
+      const unitCount = await prisma.tbm_user.count({
+        where: {
+          id: user.id,
+          units: { some: { name: { in: document.units.map((u) => u.unit_name) } } },
+        },
+      });
+      authorized = unitCount > 0;
+    }
+
+    if (!authorized && document.submission_id) {
+      const verifierCount = await prisma.tbl_submission_verification.count({
+        where: {
+          submission_id: document.submission_id,
+          verifier_id: user.id,
+        },
+      });
+      authorized = verifierCount > 0;
+    }
+
+    if (!authorized) {
+      return { status: "forbidden" as const };
+    }
+
+    const targetPath = (document.pdf_filepath || document.filepath || "").trim();
+    if (!targetPath) {
+      return { status: "file_missing" as const };
+    }
+
+    const filePath = resolvePublicDocxPath(targetPath);
+    if (!fs.existsSync(filePath)) {
+      return { status: "file_missing" as const };
+    }
+
+    const ext = path.extname(filePath) || ".pdf";
+    const safeTitle = (document.name || document.code || "dokumen")
+      .replace(/[^a-zA-Z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    const filename = `${safeTitle || "dokumen"}${ext}`;
+
+    return {
+      status: "ok" as const,
+      filePath,
+      filename,
+      isPdf: ext.toLowerCase() === ".pdf",
+    };
   }
 
   async update({
