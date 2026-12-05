@@ -27,6 +27,73 @@ class SubmissionRepository {
     ).catch(() => {});
   }
 
+  private async recordDocumentVersion(
+    tx: Prisma.TransactionClient,
+    {
+      submissionId,
+      filepath,
+      editorContent,
+      status,
+      creatorId,
+      isActive = false,
+      notes,
+    }: {
+      submissionId: string;
+      filepath?: string | null;
+      editorContent?: string | null;
+      status: string;
+      creatorId?: string | null;
+      isActive?: boolean;
+      notes?: string;
+    }
+  ) {
+    if (!filepath && !editorContent && !isActive) return null;
+
+    const latest = await tx.tbl_document_version.findFirst({
+      where: { submission_id: submissionId },
+      orderBy: { version_number: "desc" },
+    });
+
+    if (
+      latest &&
+      !isActive &&
+      (latest.filepath || "") === (filepath || "") &&
+      (latest.editor_content || "") === (editorContent || "") &&
+      latest.status === status
+    ) {
+      return latest;
+    }
+
+    if (isActive) {
+      await tx.tbl_document_version.updateMany({
+        where: { submission_id: submissionId, is_active: true },
+        data: { is_active: false },
+      });
+    }
+
+    const nextVersion = (latest?.version_number || 0) + 1;
+    return await tx.tbl_document_version.create({
+      data: {
+        submission_id: submissionId,
+        version_number: nextVersion,
+        filepath: filepath || null,
+        editor_content: editorContent || null,
+        status,
+        notes: notes || null,
+        is_active: isActive,
+        creator_id: creatorId || null,
+      },
+    });
+  }
+
+  async GetVersions(submission_id: string) {
+    return await prisma.tbl_document_version.findMany({
+      where: { submission_id },
+      orderBy: { version_number: "desc" },
+      include: { creator: true },
+    });
+  }
+
   private async notifyStageVerifiers(
     tx: Prisma.TransactionClient,
     {
@@ -389,6 +456,10 @@ class SubmissionRepository {
           },
         },
         attachments: { orderBy: { created_at: "asc" } },
+        versions: {
+          orderBy: { version_number: "desc" },
+          include: { creator: true },
+        },
         template: true,
         creator: true,
         modifier: true,
@@ -481,6 +552,19 @@ class SubmissionRepository {
       if (submission.status === SubmissionStatus.POSTED) {
         await this.initializeVerificationStages(tx, submission, pendingEmails);
       }
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: submission.filepath,
+        editorContent: submission.editor_content,
+        status: submission.status,
+        creatorId: creator.id,
+        isActive: false,
+        notes:
+          submission.status === SubmissionStatus.DRAFT
+            ? "Simpan draft awal"
+            : "Pengajuan awal",
+      });
 
       await tx.tbl_submission_log.create({
         data: {
@@ -661,6 +745,22 @@ class SubmissionRepository {
           })),
         });
       }
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: submission.filepath,
+        editorContent: submission.editor_content,
+        status:
+          payload.status === SubmissionStatus.POSTED
+            ? SubmissionStatus.POSTED
+            : existingSubmission?.status || payload.status,
+        creatorId: modifier.id,
+        isActive: false,
+        notes:
+          existingSubmission?.status === SubmissionStatus.REVISION
+            ? "Perbaikan dokumen hasil revisi"
+            : "Pembaruan dokumen pengajuan",
+      });
 
       await tx.tbl_submission_log.create({
         data: {
@@ -1196,6 +1296,16 @@ class SubmissionRepository {
         where: { id: submission_id },
       });
 
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: finalFilepath,
+        editorContent: submission.editor_content,
+        status: SubmissionStatus.APPROVED,
+        creatorId: user.id,
+        isActive: true,
+        notes: "Versi disetujui seluruh tahap verifikasi",
+      });
+
       await tx.tbl_submission_log.create({
         data: {
           creator_id: user.id,
@@ -1298,6 +1408,16 @@ class SubmissionRepository {
           status: SubmissionStatus.PUBLISHED,
           published_at: new Date(),
         },
+      });
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: data.filepath,
+        editorContent: submission.editor_content,
+        status: SubmissionStatus.PUBLISHED,
+        creatorId: creator.id,
+        isActive: true,
+        notes: `Versi resmi terbit (${data.code})`,
       });
 
       await tx.tbl_submission_log.create({

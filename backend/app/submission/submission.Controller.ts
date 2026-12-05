@@ -163,10 +163,6 @@ class SubmissionController {
 
       if (req.body.editor_content) {
         const existingNorm = normalizeStoredFilepath(req.body.filepath);
-        const reuseName =
-          existingNorm && path.basename(existingNorm).startsWith("draft-")
-            ? path.basename(existingNorm)
-            : undefined;
         const baseDocxPath = await resolveBaseDocxPath(
           existingNorm,
           req.body.template_id
@@ -174,7 +170,6 @@ class SubmissionController {
         req.body.filepath = htmlToDocx({
           html: req.body.editor_content,
           baseDocxPath,
-          outputFileName: reuseName,
         });
       }
 
@@ -400,6 +395,16 @@ class SubmissionController {
           html: html || "<p></p>",
         },
       });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async GetVersions(req: Request, res: Response) {
+    try {
+      const { id: submission_id } = req.params;
+      const versions = await submissionRepository.GetVersions(submission_id);
+      return Ok({ res, data: versions });
     } catch (error) {
       return ErrorResponse({ res, error });
     }

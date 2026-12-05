@@ -17,6 +17,7 @@ const SubmissionRoute = Router()
   // Draft Word Document (No-Docker Word Editor) & Tracking
   .post("/draft-document", submissionMiddleware.UploadDraftDocxMiddleware, submissionController.SaveDraftDocument)
   .get("/:id/document", submissionMiddleware.CheckId, submissionController.GetDocumentContent)
+  .get("/:id/versions", submissionMiddleware.CheckId, submissionController.GetVersions)
   .get("/:id/verification", submissionMiddleware.CheckId, verificationController.GetTracking)
 
   // MAIN CRUD

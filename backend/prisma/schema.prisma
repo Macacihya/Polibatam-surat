@@ -73,8 +73,9 @@ model tbm_user {
   submission_log_creator tbl_submission_log[]          @relation("tbl_submission_log_creator")
   verifications          tbl_submission_verification[]
   notifications          tbl_notification[]
-  units                  tbm_unit[]
+  units                        tbm_unit[]
   verification_stage_verifiers tbm_verification_stage_verifier[]
+  document_versions            tbl_document_version[]          @relation("tbl_document_version_creator")
 }
 
 model tbm_unit {
@@ -229,6 +230,24 @@ model tbl_submission {
   logs          tbl_submission_log[]
   verifications tbl_submission_verification[]
   attachments   tbl_submission_attachment[]
+  versions      tbl_document_version[]
+}
+
+model tbl_document_version {
+  id             String         @id @default(cuid())
+  submission_id  String
+  version_number Int
+  filepath       String?
+  editor_content String?        @db.Text
+  status         String         @default("DRAFT")
+  notes          String?
+  is_active      Boolean        @default(false)
+  creator_id     String?
+  creator        tbm_user?      @relation("tbl_document_version_creator", fields: [creator_id], references: [id])
+  created_at     DateTime       @default(now())
+  submission     tbl_submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+
+  @@unique([submission_id, version_number])
 }
 
 model tbl_submission_attachment {
