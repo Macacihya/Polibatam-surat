@@ -49,6 +49,9 @@ model tbm_user {
   unit                  String?
   line_number           String?
   is_admin              Boolean @default(false)
+  role                  String  @default("PEGAWAI")
+  is_active             Boolean @default(true)
+  tte_link              String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -71,8 +74,9 @@ model tbm_user {
   submission_log_creator tbl_submission_log[]          @relation("tbl_submission_log_creator")
   verifications          tbl_submission_verification[]
   notifications          tbl_notification[]
-  units                  tbm_unit[]
+  units                        tbm_unit[]
   verification_stage_verifiers tbm_verification_stage_verifier[]
+  document_versions            tbl_document_version[]          @relation("tbl_document_version_creator")
 }
 
 model tbm_unit {
@@ -126,19 +130,16 @@ model tbm_group_unit {
   group     tbm_group @relation(fields: [group_id], references: [id])
 }
 
-enum DocumentType {
-  SURAT_TUGAS
-  SURAT_KEPUTUSAN
-}
-
 model tbl_document {
-  id       String       @id @default(cuid())
-  type     DocumentType @default(SURAT_KEPUTUSAN)
-  date     DateTime?    @default(now())
-  filepath String?
-  code     String?
-  name     String?
-  remarks  String?      @default("")
+  id       String    @id @default(cuid())
+  type     String    @default("SURAT_KEPUTUSAN")
+  date     DateTime? @default(now())
+  filepath        String?
+  pdf_filepath    String?
+  code            String?
+  name            String?
+  remarks         String? @default("")
+  barcode_payload String? @db.Text
 
   creator_id String?
   creator    tbm_user? @relation("tbl_document_creator", fields: [creator_id], references: [id])
@@ -198,7 +199,6 @@ model tbl_submission {
   document_source String?   @default("TEMPLATE")
   editor_content  String?   @db.Text
 
-
   list_consider Json?
   list_observe  Json?
   list_decide   Json?
@@ -216,9 +216,12 @@ model tbl_submission {
   modifier_id String?
   modifier    tbm_user? @relation("tbl_submission_modifier", fields: [modifier_id], references: [id])
 
-  created_at DateTime @default(now())
-  updated_at DateTime @default(now())
-  is_deleted Boolean  @default(false)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now())
+  drafted_at   DateTime?
+  submitted_at DateTime?
+  published_at DateTime?
+  is_deleted   Boolean   @default(false)
 
   current_stage Int     @default(1)
   total_stages  Int     @default(3)
@@ -229,6 +232,34 @@ model tbl_submission {
   documents     tbl_document[]
   logs          tbl_submission_log[]
   verifications tbl_submission_verification[]
+  attachments   tbl_submission_attachment[]
+  versions      tbl_document_version[]
+}
+
+model tbl_document_version {
+  id             String         @id @default(cuid())
+  submission_id  String
+  version_number Int
+  filepath       String?
+  editor_content String?        @db.Text
+  status         String         @default("DRAFT")
+  notes          String?
+  is_active      Boolean        @default(false)
+  creator_id     String?
+  creator        tbm_user?      @relation("tbl_document_version_creator", fields: [creator_id], references: [id])
+  created_at     DateTime       @default(now())
+  submission     tbl_submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+
+  @@unique([submission_id, version_number])
+}
+
+model tbl_submission_attachment {
+  id            String         @id @default(cuid())
+  submission_id String
+  filename      String
+  filepath      String
+  created_at    DateTime       @default(now())
+  submission    tbl_submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
 }
 
 model tbl_submission_log {
@@ -343,5 +374,28 @@ model tbm_template {
   is_deleted    Boolean  @default(false)
 
   submissions   tbl_submission[]
+}
+
+model tbm_document_type {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  is_active   Boolean  @default(true)
+  is_deleted  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+}
+
+model tbm_numbering_pattern {
+  id           String   @id @default(cuid())
+  type         String   @unique
+  pattern      String
+  last_number  Int      @default(0)
+  year         Int      @default(2026)
+  reset_yearly Boolean  @default(true)
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
 }
 

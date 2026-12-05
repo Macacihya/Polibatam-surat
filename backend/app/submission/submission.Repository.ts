@@ -7,19 +7,254 @@ import {
 } from "./submission.Schema";
 import { tbm_user } from "@prisma/client";
 import documentRepository from "../document/document.Repository";
+import numberingRepository from "../numbering/numbering.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
-import { NUM_ALPHABET } from "../../constants";
+import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
+import { notifyUsersByEmail } from "../../utils/mailer";
+import { generateDocumentBarcode } from "../../utils/barcode";
+import { generateOfficialPdf } from "../../utils/pdf-generator";
+
+type PendingEmail = {
+  userIds: string[];
+  subject: string;
+  message: string;
+  link?: string;
+};
 
 class SubmissionRepository {
+  private dispatchPendingEmails(emails: PendingEmail[]) {
+    if (!emails.length) return;
+    void Promise.allSettled(
+      emails.map((e) => notifyUsersByEmail(e))
+    ).catch(() => {});
+  }
+
+  private async recordDocumentVersion(
+    tx: Prisma.TransactionClient,
+    {
+      submissionId,
+      filepath,
+      editorContent,
+      status,
+      creatorId,
+      isActive = false,
+      notes,
+    }: {
+      submissionId: string;
+      filepath?: string | null;
+      editorContent?: string | null;
+      status: string;
+      creatorId?: string | null;
+      isActive?: boolean;
+      notes?: string;
+    }
+  ) {
+    if (!filepath && !editorContent && !isActive) return null;
+
+    const latest = await tx.tbl_document_version.findFirst({
+      where: { submission_id: submissionId },
+      orderBy: { version_number: "desc" },
+    });
+
+    if (
+      latest &&
+      !isActive &&
+      (latest.filepath || "") === (filepath || "") &&
+      (latest.editor_content || "") === (editorContent || "") &&
+      latest.status === status
+    ) {
+      return latest;
+    }
+
+    if (isActive) {
+      await tx.tbl_document_version.updateMany({
+        where: { submission_id: submissionId, is_active: true },
+        data: { is_active: false },
+      });
+    }
+
+    const nextVersion = (latest?.version_number || 0) + 1;
+    return await tx.tbl_document_version.create({
+      data: {
+        submission_id: submissionId,
+        version_number: nextVersion,
+        filepath: filepath || null,
+        editor_content: editorContent || null,
+        status,
+        notes: notes || null,
+        is_active: isActive,
+        creator_id: creatorId || null,
+      },
+    });
+  }
+
+  async GetVersions(submission_id: string) {
+    return await prisma.tbl_document_version.findMany({
+      where: { submission_id },
+      orderBy: { version_number: "desc" },
+      include: { creator: true },
+    });
+  }
+
+  private async notifyStageVerifiers(
+    tx: Prisma.TransactionClient,
+    {
+      stage,
+      submissionId,
+      title,
+      message,
+      extraUserIds = [],
+      pendingEmails,
+    }: {
+      stage: number;
+      submissionId: string;
+      title: string;
+      message: string;
+      extraUserIds?: (string | null | undefined)[];
+      pendingEmails?: PendingEmail[];
+    }
+  ) {
+    const stageVerifiers = await tx.tbm_verification_stage_verifier.findMany({
+      where: { stage_id: stage },
+      select: { user_id: true },
+    });
+
+    const targets = Array.from(
+      new Set([
+        ...extraUserIds.filter((id): id is string => Boolean(id)),
+        ...stageVerifiers.map((v) => v.user_id),
+      ])
+    );
+
+    if (targets.length === 0) return;
+
+    const link = `/submission/${submissionId}`;
+    await tx.tbl_notification.createMany({
+      data: targets.map((user_id) => ({
+        user_id,
+        title,
+        message,
+        link,
+      })),
+    });
+
+    if (pendingEmails) {
+      pendingEmails.push({
+        userIds: targets,
+        subject: title,
+        message,
+        link,
+      });
+    }
+  }
+
+  private async initializeVerificationStages(
+    tx: Prisma.TransactionClient,
+    submission: { id: string; title: string; creator_id: string | null },
+    pendingEmails?: PendingEmail[]
+  ) {
+    const existingVerifications = await tx.tbl_submission_verification.count({
+      where: { submission_id: submission.id },
+    });
+    if (existingVerifications > 0) return;
+
+    const creator = submission.creator_id
+      ? await tx.tbm_user.findUnique({ where: { id: submission.creator_id } })
+      : null;
+
+    let stage1VerifierId: string | null = null;
+    if (creator?.unit) {
+      const unit = await tx.tbm_unit.findFirst({
+        where: { name: creator.unit, is_deleted: false },
+      });
+      if (unit?.leader_id) stage1VerifierId = unit.leader_id;
+    }
+
+    const stages = await tx.tbm_verification_stage.findMany({
+      orderBy: { id: "asc" },
+      include: { verifiers: { include: { user: true } } },
+    });
+
+    const stage1Config = stages.find((s) => s.id === 1);
+    const stage2Config = stages.find((s) => s.id === 2);
+    const stage3Config = stages.find((s) => s.id === 3);
+
+    if (!stage1VerifierId && stage1Config?.verifiers.length) {
+      stage1VerifierId = stage1Config.verifiers[0].user_id;
+    }
+    if (!stage1VerifierId) {
+      const fallback1 = await tx.tbm_user.findFirst({
+        where: { OR: [{ nip: "198001012005" }, { is_admin: true }] },
+      });
+      stage1VerifierId = fallback1?.id || "198001012005";
+    }
+
+    let stage2VerifierId = stage2Config?.verifiers[0]?.user_id;
+    if (!stage2VerifierId) {
+      const fallback2 = await tx.tbm_user.findFirst({
+        where: { nip: { in: ["197903032003", "wadir", "staff"] } },
+      });
+      stage2VerifierId = fallback2?.id || "wadir";
+    }
+
+    let stage3VerifierId = stage3Config?.verifiers[0]?.user_id;
+    if (!stage3VerifierId) {
+      const fallback3 = await tx.tbm_user.findFirst({
+        where: { nip: { in: ["direktur", "197903032003"] } },
+      });
+      stage3VerifierId = fallback3?.id || "direktur";
+    }
+
+    const stage1Name = stage1Config?.name || "Verifikasi Kepala Unit";
+    const stage2Name = stage2Config?.name || "Verifikasi Wakil Direktur";
+    const stage3Name = stage3Config?.name || "Pengesahan Direktur";
+
+    await tx.tbl_submission_verification.createMany({
+      data: [
+        {
+          submission_id: submission.id,
+          stage: 1,
+          stage_name: stage1Name,
+          verifier_id: stage1VerifierId,
+          status: "PENDING",
+        },
+        {
+          submission_id: submission.id,
+          stage: 2,
+          stage_name: stage2Name,
+          verifier_id: stage2VerifierId,
+          status: "PENDING",
+        },
+        {
+          submission_id: submission.id,
+          stage: 3,
+          stage_name: stage3Name,
+          verifier_id: stage3VerifierId,
+          status: "PENDING",
+        },
+      ],
+    });
+
+    await this.notifyStageVerifiers(tx, {
+      stage: 1,
+      submissionId: submission.id,
+      title: `Tugas ${stage1Name} (Tahap 1)`,
+      message: `Pengajuan "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
+      extraUserIds: [stage1VerifierId],
+      pendingEmails,
+    });
+  }
   async Fetch({
     status,
+    type,
     page = 1,
     page_size = 10,
     search,
     user,
   }: {
     status?: string;
+    type?: string;
     page?: number;
     page_size?: number;
     search?: string;
@@ -29,6 +264,7 @@ class SubmissionRepository {
       // Base constraints
       const baseWhere: Prisma.tbl_submissionWhereInput = {
         ...(status && { status }),
+        ...(type && type !== "ALL" && { type }),
         is_deleted: false,
       };
 
@@ -52,6 +288,7 @@ class SubmissionRepository {
             where,
             include: {
               creator: true,
+              attachments: { orderBy: { created_at: "asc" } },
               verifications: {
                 include: { verifier: true },
                 orderBy: { stage: "asc" },
@@ -68,10 +305,32 @@ class SubmissionRepository {
         return this.buildResponse(results, count, page, page_size, meta);
       }
 
-      // Non-admins: creator or assigned verifier
+      // Non-admins: creator, assigned verifier, or tagged user/group/unit (non-draft)
+      const taggedOR: Prisma.tbl_submissionWhereInput[] = [
+        { users: { some: { user_id: user.id } } },
+        {
+          groups: {
+            some: {
+              group: {
+                users: { some: { user_id: user.id } },
+              },
+            },
+          },
+        },
+      ];
+      if (user.unit && user.unit.trim() !== "") {
+        taggedOR.push({ units: { some: { unit_name: user.unit } } });
+      }
+
       const accessOR: Prisma.tbl_submissionWhereInput[] = [
         { creator_id: user.id },
         { verifications: { some: { verifier_id: user.id } } },
+        {
+          AND: [
+            { status: { not: SubmissionStatus.DRAFT } },
+            { OR: taggedOR },
+          ],
+        },
       ];
 
       const where: Prisma.tbl_submissionWhereInput = {
@@ -87,6 +346,7 @@ class SubmissionRepository {
           where,
           include: {
             creator: true,
+            attachments: { orderBy: { created_at: "asc" } },
             verifications: {
               include: { verifier: true },
               orderBy: { stage: "asc" },
@@ -145,9 +405,10 @@ class SubmissionRepository {
       ],
     });
 
-    const [draft, posted, approved, published, rejected] = await Promise.all([
+    const [draft, posted, revision, approved, published, rejected] = await Promise.all([
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.DRAFT) }),
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.POSTED) }),
+      tx.tbl_submission.count({ where: withStatus(SubmissionStatus.REVISION) }),
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.APPROVED) }),
       tx.tbl_submission.count({
         where: withStatus(SubmissionStatus.PUBLISHED),
@@ -158,6 +419,7 @@ class SubmissionRepository {
     return {
       DRAFT: draft,
       POSTED: posted,
+      REVISION: revision,
       APPROVED: approved,
       PUBLISHED: published,
       REJECTED: rejected,
@@ -196,6 +458,11 @@ class SubmissionRepository {
             verifier: true,
           },
         },
+        attachments: { orderBy: { created_at: "asc" } },
+        versions: {
+          orderBy: { version_number: "desc" },
+          include: { creator: true },
+        },
         template: true,
         creator: true,
         modifier: true,
@@ -210,15 +477,53 @@ class SubmissionRepository {
     data: SubmissionSchema;
     creator: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
-      const { groups, users, units, ...payload } = data;
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
+      const {
+        groups,
+        users,
+        units,
+        attachments = [],
+        keep_attachment_ids: _omitKeep,
+        ...payload
+      } = data;
 
+      const normalizedAttachments =
+        attachments.length > 0
+          ? attachments
+          : payload.filepath_attachment
+          ? [
+              {
+                filename: payload.filepath_attachment,
+                filepath: payload.filepath_attachment,
+              },
+            ]
+          : [];
+
+      const now = new Date();
       const submission = await tx.tbl_submission.create({
         data: {
           ...payload,
+          drafted_at:
+            payload.status === SubmissionStatus.DRAFT ? now : null,
+          submitted_at:
+            payload.status === SubmissionStatus.POSTED ? now : null,
+          is_attachment: normalizedAttachments.length > 0 || payload.is_attachment,
+          filepath_attachment:
+            normalizedAttachments[0]?.filepath || payload.filepath_attachment || "",
           creator_id: creator.id,
         },
       });
+
+      if (normalizedAttachments.length > 0) {
+        await tx.tbl_submission_attachment.createMany({
+          data: normalizedAttachments.map((att) => ({
+            submission_id: submission.id,
+            filename: att.filename || att.filepath,
+            filepath: att.filepath,
+          })),
+        });
+      }
 
       if (users.length > 0) {
         await tx.tbl_submission_user.createMany({
@@ -248,41 +553,21 @@ class SubmissionRepository {
       }
 
       if (submission.status === SubmissionStatus.POSTED) {
-        await tx.tbl_submission_verification.createMany({
-          data: [
-            {
-              submission_id: submission.id,
-              stage: 1,
-              stage_name: "Verifikasi Unit",
-              verifier_id: "198001012005",
-              status: "PENDING",
-            },
-            {
-              submission_id: submission.id,
-              stage: 2,
-              stage_name: "Verifikasi Bagian Umum",
-              verifier_id: "staff",
-              status: "PENDING",
-            },
-            {
-              submission_id: submission.id,
-              stage: 3,
-              stage_name: "Verifikasi Pimpinan",
-              verifier_id: "197903032003",
-              status: "PENDING",
-            },
-          ],
-        });
-
-        await tx.tbl_notification.create({
-          data: {
-            user_id: "198001012005",
-            title: "Tugas Verifikasi Unit (Tahap 1)",
-            message: `Pengajuan SK "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
-            link: `/submission/${submission.id}`,
-          },
-        });
+        await this.initializeVerificationStages(tx, submission, pendingEmails);
       }
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: submission.filepath,
+        editorContent: submission.editor_content,
+        status: submission.status,
+        creatorId: creator.id,
+        isActive: false,
+        notes:
+          submission.status === SubmissionStatus.DRAFT
+            ? "Simpan draft awal"
+            : "Pengajuan awal",
+      });
 
       await tx.tbl_submission_log.create({
         data: {
@@ -296,6 +581,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Update({
@@ -307,23 +594,80 @@ class SubmissionRepository {
     data: SubmissionSchema;
     modifier: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
-      const { groups, users, units, ...payload } = data;
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
+      const {
+        groups,
+        users,
+        units,
+        attachments = [],
+        keep_attachment_ids,
+        ...payload
+      } = data;
 
       const existingSubmission = await tx.tbl_submission.findUnique({
         where: { id: submission_id },
       });
 
+      if (Array.isArray(keep_attachment_ids)) {
+        await tx.tbl_submission_attachment.deleteMany({
+          where: {
+            submission_id,
+            ...(keep_attachment_ids.length > 0 && {
+              id: { notIn: keep_attachment_ids },
+            }),
+          },
+        });
+      }
+
+      if (attachments.length > 0) {
+        await tx.tbl_submission_attachment.createMany({
+          data: attachments.map((att) => ({
+            submission_id,
+            filename: att.filename || att.filepath,
+            filepath: att.filepath,
+          })),
+        });
+      }
+
+      const activeAttachments = await tx.tbl_submission_attachment.findMany({
+        where: { submission_id },
+        orderBy: { created_at: "asc" },
+      });
+
+      const now = new Date();
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         data: {
           ...payload,
+          ...(payload.status === SubmissionStatus.DRAFT &&
+            !existingSubmission?.drafted_at && { drafted_at: now }),
+          ...(payload.status === SubmissionStatus.POSTED && {
+            submitted_at: now,
+          }),
+          is_attachment:
+            activeAttachments.length > 0 ||
+            (!Array.isArray(keep_attachment_ids) && Boolean(payload.is_attachment)),
+          filepath_attachment:
+            activeAttachments.length > 0
+              ? activeAttachments[0].filepath
+              : Array.isArray(keep_attachment_ids)
+              ? ""
+              : payload.filepath_attachment || "",
           modifier_id: modifier.id,
         },
       });
 
       if (
-        existingSubmission?.status == SubmissionStatus.REJECTED &&
+        existingSubmission?.status === SubmissionStatus.REJECTED &&
+        !modifier.is_admin
+      ) {
+        throw new Error("Pengajuan yang sudah ditolak permanen tidak dapat diubah atau diajukan ulang.");
+      }
+
+      if (
+        (existingSubmission?.status == SubmissionStatus.REVISION ||
+          existingSubmission?.status == SubmissionStatus.REJECTED) &&
         payload.status == SubmissionStatus.POSTED
       ) {
         // Reset verifications to PENDING and restart at stage 1
@@ -344,18 +688,21 @@ class SubmissionRepository {
         const firstVerification = await tx.tbl_submission_verification.findFirst({
           where: { submission_id, stage: 1 },
         });
-        if (firstVerification) {
-          const stage1Name =
-            firstVerification.stage_name || "Verifikasi Administrasi";
-          await tx.tbl_notification.create({
-            data: {
-              user_id: firstVerification.verifier_id,
-              title: "Pengajuan SK Diajukan Ulang (Revisi)",
-              message: `Pengajuan SK "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
-              link: `/submission/${submission.id}`,
-            },
-          });
-        }
+        const stage1Name =
+          firstVerification?.stage_name || "Verifikasi Kepala Unit";
+        await this.notifyStageVerifiers(tx, {
+          stage: 1,
+          submissionId: submission.id,
+          title: "Pengajuan Diajukan Ulang (Revisi)",
+          message: `Pengajuan "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
+          extraUserIds: [firstVerification?.verifier_id],
+          pendingEmails,
+        });
+      } else if (existingSubmission?.status == SubmissionStatus.REVISION) {
+        await tx.tbl_submission.update({
+          where: { id: submission.id },
+          data: { status: SubmissionStatus.REVISION },
+        });
       } else if (existingSubmission?.status == SubmissionStatus.REJECTED) {
         await tx.tbl_submission.update({
           where: { id: submission.id },
@@ -402,6 +749,22 @@ class SubmissionRepository {
         });
       }
 
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: submission.filepath,
+        editorContent: submission.editor_content,
+        status:
+          payload.status === SubmissionStatus.POSTED
+            ? SubmissionStatus.POSTED
+            : existingSubmission?.status || payload.status,
+        creatorId: modifier.id,
+        isActive: false,
+        notes:
+          existingSubmission?.status === SubmissionStatus.REVISION
+            ? "Perbaikan dokumen hasil revisi"
+            : "Pembaruan dokumen pengajuan",
+      });
+
       await tx.tbl_submission_log.create({
         data: {
           creator_id: modifier.id,
@@ -414,6 +777,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   private createDocumentList({
@@ -461,110 +826,20 @@ class SubmissionRepository {
 
     reject_remarks?: string;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         include: { creator: true },
-        data: { status },
+        data: {
+          status,
+          ...(status === SubmissionStatus.POSTED && { submitted_at: new Date() }),
+          ...(status === SubmissionStatus.PUBLISHED && { published_at: new Date() }),
+        },
       });
 
       if (status === SubmissionStatus.POSTED) {
-        const existingVerifications = await tx.tbl_submission_verification.count({
-          where: { submission_id },
-        });
-
-        if (existingVerifications === 0) {
-          // Cari unit pengusul untuk verifikator Tahap 1 dinamis
-          const creator = submission.creator_id
-            ? await tx.tbm_user.findUnique({ where: { id: submission.creator_id } })
-            : null;
-
-          let stage1VerifierId: string | null = null;
-          if (creator?.unit) {
-            const unit = await tx.tbm_unit.findFirst({
-              where: { name: creator.unit, is_deleted: false },
-              include: { leader: true },
-            });
-            if (unit?.leader_id) {
-              stage1VerifierId = unit.leader_id;
-            }
-          }
-
-          // Ambil konfigurasi master stage & verifikator dari database
-          const stages = await tx.tbm_verification_stage.findMany({
-            orderBy: { id: "asc" },
-            include: {
-              verifiers: {
-                include: { user: true },
-              },
-            },
-          });
-
-          const stage1Config = stages.find((s) => s.id === 1);
-          const stage2Config = stages.find((s) => s.id === 2);
-          const stage3Config = stages.find((s) => s.id === 3);
-
-          if (!stage1VerifierId && stage1Config?.verifiers.length) {
-            stage1VerifierId = stage1Config.verifiers[0].user_id;
-          }
-          if (!stage1VerifierId) {
-            const defaultUser = await tx.tbm_user.findFirst({
-              where: { OR: [{ nip: "198001012005" }, { is_admin: true }] },
-            });
-            stage1VerifierId = defaultUser?.id || "198001012005";
-          }
-
-          let stage2VerifierId = stage2Config?.verifiers[0]?.user_id;
-          if (!stage2VerifierId) {
-            const defaultStaff = await tx.tbm_user.findFirst({
-              where: { nip: "staff" },
-            });
-            stage2VerifierId = defaultStaff?.id || "staff";
-          }
-
-          let stage3VerifierId = stage3Config?.verifiers[0]?.user_id;
-          if (!stage3VerifierId) {
-            const defaultWadir = await tx.tbm_user.findFirst({
-              where: { nip: "197903032003" },
-            });
-            stage3VerifierId = defaultWadir?.id || "197903032003";
-          }
-
-          await tx.tbl_submission_verification.createMany({
-            data: [
-              {
-                submission_id,
-                stage: 1,
-                stage_name: stage1Config?.name || "Verifikasi Unit",
-                verifier_id: stage1VerifierId,
-                status: "PENDING",
-              },
-              {
-                submission_id,
-                stage: 2,
-                stage_name: stage2Config?.name || "Verifikasi Bagian Umum",
-                verifier_id: stage2VerifierId,
-                status: "PENDING",
-              },
-              {
-                submission_id,
-                stage: 3,
-                stage_name: stage3Config?.name || "Verifikasi Pimpinan",
-                verifier_id: stage3VerifierId,
-                status: "PENDING",
-              },
-            ],
-          });
-
-          await tx.tbl_notification.create({
-            data: {
-              user_id: stage1VerifierId,
-              title: "Tugas Verifikasi Unit (Tahap 1)",
-              message: `Pengajuan SK "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
-              link: `/submission/${submission.id}`,
-            },
-          });
-        }
+        await this.initializeVerificationStages(tx, submission, pendingEmails);
       }
 
       switch (status) {
@@ -615,6 +890,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async AssignVerifiers({
@@ -626,7 +903,8 @@ class SubmissionRepository {
     verifiers: { stage: number; stage_name?: string; verifier_id: string }[];
     user: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.findFirst({
         where: { id: submission_id, is_deleted: false },
       });
@@ -673,6 +951,7 @@ class SubmissionRepository {
           total_stages: verifiers.length,
           current_stage: 1,
           status: SubmissionStatus.POSTED,
+          submitted_at: new Date(),
         },
       });
 
@@ -700,24 +979,35 @@ class SubmissionRepository {
             link: `/submission/${submission.id}`,
           },
         });
+        pendingEmails.push({
+          userIds: [firstVerifier.verifier_id],
+          subject: `Tugas ${stage1Name} (Tahap 1)`,
+          message: `Pengajuan SK "${submission.title}" menunggu peninjauan dan verifikasi administrasi Anda.`,
+          link: `/submission/${submission.id}`,
+        });
       }
 
       return updatedSubmission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async VerifySubmission({
     submission_id,
     action,
     remarks,
+    expected_stage,
     user,
   }: {
     submission_id: string;
-    action: "APPROVE" | "REJECT";
+    action: "APPROVE" | "REVISION" | "REJECT";
     remarks?: string;
+    expected_stage?: number;
     user: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.findFirst({
         where: { id: submission_id, is_deleted: false },
         include: {
@@ -735,6 +1025,14 @@ class SubmissionRepository {
           `Pengajuan berstatus ${submission.status}, hanya pengajuan DIPOSTING yang dapat diverifikasi.`
         );
       }
+      if (
+        expected_stage !== undefined &&
+        submission.current_stage !== Number(expected_stage)
+      ) {
+        throw new Error(
+          `Tahap ${expected_stage} sudah diputuskan oleh verifikator lain (saat ini di Tahap ${submission.current_stage}).`
+        );
+      }
 
       const currentVerification = submission.verifications.find(
         (v) => v.stage === submission.current_stage
@@ -746,11 +1044,31 @@ class SubmissionRepository {
         );
       }
 
+      const stageConfig = await tx.tbm_verification_stage.findUnique({
+        where: { id: submission.current_stage },
+        include: { verifiers: true },
+      });
+
+      let isUnitLeaderForCreator = false;
+      if (stageConfig?.is_by_unit && submission.creator?.unit) {
+        const unit = await tx.tbm_unit.findFirst({
+          where: { name: submission.creator.unit, is_deleted: false },
+        });
+        isUnitLeaderForCreator = unit?.leader_id === user.id;
+      }
+
+      const isAdmin =
+        Boolean(user.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
+      const isStageCandidate = Boolean(
+        stageConfig?.verifiers.some((v) => v.user_id === user.id)
+      );
       const isAuthorized =
+        isAdmin ||
         currentVerification.verifier_id === user.id ||
         currentVerification.verifier?.nip === user.nip ||
         currentVerification.verifier_id === user.nip ||
-        user.is_admin;
+        isStageCandidate ||
+        isUnitLeaderForCreator;
 
       if (!isAuthorized) {
         throw new Error(
@@ -758,19 +1076,93 @@ class SubmissionRepository {
         );
       }
 
-      if (action === "REJECT") {
-        await tx.tbl_submission_verification.update({
-          where: { id: currentVerification.id },
+      const nextStepStatus =
+        action === "APPROVE"
+          ? "APPROVED"
+          : action === "REVISION"
+          ? "REVISION"
+          : "REJECTED";
+
+      const stepLock = await tx.tbl_submission_verification.updateMany({
+        where: { id: currentVerification.id, status: "PENDING" },
+        data: {
+          verifier_id: user.id,
+          status: nextStepStatus,
+          remarks: remarks || "",
+          acted_at: new Date(),
+        },
+      });
+
+      if (stepLock.count === 0) {
+        throw new Error(
+          "Tahap verifikasi ini sudah diputuskan oleh verifikator lain."
+        );
+      }
+
+      if (action === "REVISION") {
+        const subLock = await tx.tbl_submission.updateMany({
+          where: {
+            id: submission_id,
+            status: SubmissionStatus.POSTED,
+            current_stage: submission.current_stage,
+          },
+          data: { status: SubmissionStatus.REVISION },
+        });
+        if (subLock.count === 0) {
+          throw new Error("Status pengajuan sudah berubah oleh verifikator lain.");
+        }
+
+        const updated = await tx.tbl_submission.findUnique({
+          where: { id: submission_id },
+        });
+
+        await tx.tbl_submission_log.create({
           data: {
-            status: "REJECTED",
-            remarks: remarks || "",
-            acted_at: new Date(),
+            creator_id: user.id,
+            submission_id,
+            status: SubmissionStatus.REVISION,
+            remarks: `Diminta revisi pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`} oleh ${user.nama}`,
+            reject_remarks: remarks,
           },
         });
 
-        const updated = await tx.tbl_submission.update({
-          where: { id: submission_id },
+        if (submission.creator_id) {
+          const title = "Pengajuan SK Perlu Revisi";
+          const message = `Pengajuan "${submission.title}" perlu diperbaiki pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Catatan: ${remarks}`;
+          await tx.tbl_notification.create({
+            data: {
+              user_id: submission.creator_id,
+              title,
+              message,
+              link: `/submission/${submission.id}`,
+            },
+          });
+          pendingEmails.push({
+            userIds: [submission.creator_id],
+            subject: title,
+            message,
+            link: `/submission/${submission.id}`,
+          });
+        }
+
+        return updated;
+      }
+
+      if (action === "REJECT") {
+        const subLock = await tx.tbl_submission.updateMany({
+          where: {
+            id: submission_id,
+            status: SubmissionStatus.POSTED,
+            current_stage: submission.current_stage,
+          },
           data: { status: SubmissionStatus.REJECTED },
+        });
+        if (subLock.count === 0) {
+          throw new Error("Status pengajuan sudah berubah oleh verifikator lain.");
+        }
+
+        const updated = await tx.tbl_submission.findUnique({
+          where: { id: submission_id },
         });
 
         await tx.tbl_submission_log.create({
@@ -784,13 +1176,21 @@ class SubmissionRepository {
         });
 
         if (submission.creator_id) {
+          const title = "Pengajuan SK Ditolak";
+          const message = `Pengajuan "${submission.title}" ditolak pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Alasan: ${remarks}`;
           await tx.tbl_notification.create({
             data: {
               user_id: submission.creator_id,
-              title: "Pengajuan SK Ditolak",
-              message: `Pengajuan "${submission.title}" ditolak pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Alasan: ${remarks}`,
+              title,
+              message,
               link: `/submission/${submission.id}`,
             },
+          });
+          pendingEmails.push({
+            userIds: [submission.creator_id],
+            subject: title,
+            message,
+            link: `/submission/${submission.id}`,
           });
         }
 
@@ -798,15 +1198,6 @@ class SubmissionRepository {
       }
 
       // If APPROVE:
-      await tx.tbl_submission_verification.update({
-        where: { id: currentVerification.id },
-        data: {
-          status: "APPROVED",
-          remarks: remarks || "",
-          acted_at: new Date(),
-        },
-      });
-
       await tx.tbl_submission_log.create({
         data: {
           creator_id: user.id,
@@ -820,13 +1211,24 @@ class SubmissionRepository {
 
       if (!isFinalStage) {
         const nextStage = submission.current_stage + 1;
-        const updated = await tx.tbl_submission.update({
-          where: { id: submission_id },
+        const subLock = await tx.tbl_submission.updateMany({
+          where: {
+            id: submission_id,
+            status: SubmissionStatus.POSTED,
+            current_stage: submission.current_stage,
+          },
           data: { current_stage: nextStage },
+        });
+        if (subLock.count === 0) {
+          throw new Error("Status pengajuan sudah berubah oleh verifikator lain.");
+        }
+
+        const updated = await tx.tbl_submission.findUnique({
+          where: { id: submission_id },
         });
 
         const stageNameMap: Record<number, string> = {
-          1: "Verifikasi Administrasi",
+          1: "Verifikasi Kepala Unit",
           2: "Verifikasi Wakil Direktur",
           3: "Pengesahan Direktur",
         };
@@ -834,20 +1236,19 @@ class SubmissionRepository {
         const nextVerification = submission.verifications.find(
           (v) => v.stage === nextStage
         );
-        if (nextVerification) {
-          const nextStageName =
-            nextVerification.stage_name ||
-            stageNameMap[nextStage] ||
-            `Tahap ${nextStage}`;
-          await tx.tbl_notification.create({
-            data: {
-              user_id: nextVerification.verifier_id,
-              title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
-              message: `Pengajuan SK "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
-              link: `/submission/${submission.id}`,
-            },
-          });
-        }
+        const nextStageName =
+          nextVerification?.stage_name ||
+          stageNameMap[nextStage] ||
+          `Tahap ${nextStage}`;
+
+        await this.notifyStageVerifiers(tx, {
+          stage: nextStage,
+          submissionId: submission.id,
+          title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
+          message: `Pengajuan "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
+          extraUserIds: [nextVerification?.verifier_id],
+          pendingEmails,
+        });
 
         return updated;
       }
@@ -879,12 +1280,33 @@ class SubmissionRepository {
         if (!finalFilepath) throw new Error("Gagal membuat borang surat keputusan");
       }
 
-      const updated = await tx.tbl_submission.update({
-        where: { id: submission_id },
+      const finalLock = await tx.tbl_submission.updateMany({
+        where: {
+          id: submission_id,
+          status: SubmissionStatus.POSTED,
+          current_stage: submission.current_stage,
+        },
         data: {
           status: SubmissionStatus.APPROVED,
           filepath: finalFilepath,
         },
+      });
+      if (finalLock.count === 0) {
+        throw new Error("Status pengajuan sudah berubah oleh verifikator lain.");
+      }
+
+      const updated = await tx.tbl_submission.findUnique({
+        where: { id: submission_id },
+      });
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: finalFilepath,
+        editorContent: submission.editor_content,
+        status: SubmissionStatus.APPROVED,
+        creatorId: user.id,
+        isActive: true,
+        notes: "Versi disetujui seluruh tahap verifikasi",
       });
 
       await tx.tbl_submission_log.create({
@@ -897,18 +1319,28 @@ class SubmissionRepository {
       });
 
       if (submission.creator_id) {
+        const title = "Pengajuan SK Disetujui Penuh";
+        const message = `Pengajuan "${submission.title}" telah disetujui pada seluruh tahap verifikasi dan siap diterbitkan.`;
         await tx.tbl_notification.create({
           data: {
             user_id: submission.creator_id,
-            title: "Pengajuan SK Disetujui Penuh",
-            message: `Pengajuan "${submission.title}" telah disetujui pada seluruh tahap verifikasi dan siap diterbitkan.`,
+            title,
+            message,
             link: `/submission/${submission.id}`,
           },
+        });
+        pendingEmails.push({
+          userIds: [submission.creator_id],
+          subject: title,
+          message,
+          link: `/submission/${submission.id}`,
         });
       }
 
       return updated;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Publish({
@@ -929,24 +1361,120 @@ class SubmissionRepository {
         users: true,
         groups: true,
         units: true,
+        creator: true,
+        verifications: {
+          include: { verifier: true },
+          orderBy: { stage: "desc" },
+        },
       },
     });
+    if (!submissionRelations) {
+      throw new Error("Pengajuan tidak ditemukan.");
+    }
 
     const submissionUsers =
-      submissionRelations?.users?.map((u: any) => u.user_id) ?? [];
+      submissionRelations.users?.map((u: any) => u.user_id) ?? [];
     const submissionGroups =
-      submissionRelations?.groups?.map((g: any) => g.group_id) ?? [];
+      submissionRelations.groups?.map((g: any) => g.group_id) ?? [];
     const submissionUnits =
-      submissionRelations?.units?.map((u: any) => u.unit_name) ?? [];
+      submissionRelations.units?.map((u: any) => u.unit_name) ?? [];
 
-    return await prisma.$transaction(async (tx) => {
+    const resolvedType =
+      data.type || submissionRelations.type || "SURAT_KEPUTUSAN";
+    const resolvedUnits =
+      data.units && data.units.length > 0 ? data.units : submissionUnits;
+
+    let finalCode = (data.code || "").trim();
+    if (!finalCode || data.auto_number) {
+      const generated = await prisma.$transaction((tx) =>
+        numberingRepository.consumeNextNumber(
+          tx,
+          resolvedType,
+          resolvedUnits[0]
+        )
+      );
+      if (!finalCode) {
+        finalCode = generated.code;
+      }
+    }
+
+    const approvedSigner = submissionRelations.verifications.find(
+      (v) => v.status === "APPROVED" && v.verifier
+    )?.verifier;
+    const signer = approvedSigner || submissionRelations.creator || creator;
+
+    const dateText = new Date(data.date).toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+
+    const barcode = await generateDocumentBarcode({
+      document_id: submission_id,
+      nama: signer.nama,
+      nik: signer.nip,
+      judul_dokumen: data.title,
+      nomor_surat: finalCode,
+      tanggal_terbit: dateText,
+      tte_link: signer.tte_link,
+    });
+
+    const sourceFilepath = (
+      data.filepath ||
+      submissionRelations.filepath ||
+      ""
+    ).trim();
+
+    let finalFilepath = sourceFilepath;
+    if (!sourceFilepath.toLowerCase().endsWith(".pdf")) {
+      const toHtmlList = (label: string, val: Prisma.JsonValue | null | undefined) =>
+        Array.isArray(val) && val.length > 0
+          ? `<p><strong>${label}:</strong></p><ol>${val.map((i) => `<li>${String(i)}</li>`).join("")}</ol>`
+          : "";
+
+      const structuredHtml =
+        !submissionRelations.editor_content && !sourceFilepath
+          ? [
+              toHtmlList("Menimbang", submissionRelations.list_consider),
+              toHtmlList("Mengingat", submissionRelations.list_observe),
+              toHtmlList("Memutuskan", submissionRelations.list_decide),
+            ]
+              .filter(Boolean)
+              .join("")
+          : null;
+
+      const generatedPdf = await generateOfficialPdf({
+        outputFilename: `SK-${submission_id}-${Date.now()}.pdf`,
+        title: data.title,
+        code: finalCode,
+        type: resolvedType,
+        dateText,
+        bodyHtml: submissionRelations.editor_content || structuredHtml,
+        docxFilepath: sourceFilepath || null,
+        signerName: signer.nama,
+        signerNip: signer.nip,
+        signerRole:
+          signer.staff ||
+          normalizeUserRole(signer) ||
+          "Penandatangan",
+        tteLink: signer.tte_link,
+        qrDataUrl: barcode.qrDataUrl,
+        qrFilePath: barcode.qrFilePath,
+      });
+      finalFilepath = generatedPdf.pdfRelativePath;
+    }
+
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       await documentRepository.store({
         body: {
-          type: "SURAT_KEPUTUSAN",
-          code: data.code,
+          type: resolvedType,
+          code: finalCode,
           name: data.title,
           date: data.date,
-          filepath: data.filepath,
+          filepath: finalFilepath,
+          pdf_filepath: finalFilepath,
+          barcode_payload: barcode.payloadJson,
 
           // If the publish payload provides tags, use them; otherwise
           // fall back to the tags already attached to the submission.
@@ -958,24 +1486,33 @@ class SubmissionRepository {
             data.groups && data.groups.length > 0
               ? data.groups
               : submissionGroups,
-          units:
-            data.units && data.units.length > 0
-              ? data.units
-              : submissionUnits,
+          units: resolvedUnits,
 
           remarks: "",
 
           submission_id,
         },
         creator,
+        tx,
       });
 
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         data: {
-          filepath: data.filepath,
+          filepath: finalFilepath,
           status: SubmissionStatus.PUBLISHED,
+          published_at: new Date(),
         },
+      });
+
+      await this.recordDocumentVersion(tx, {
+        submissionId: submission.id,
+        filepath: finalFilepath,
+        editorContent: submission.editor_content,
+        status: SubmissionStatus.PUBLISHED,
+        creatorId: creator.id,
+        isActive: true,
+        notes: `Versi resmi terbit (${finalCode})`,
       });
 
       await tx.tbl_submission_log.create({
@@ -988,8 +1525,23 @@ class SubmissionRepository {
         },
       });
 
+      const notifyUserIds = [
+        ...(submission.creator_id ? [submission.creator_id] : []),
+        ...(data.users && data.users.length > 0 ? data.users : submissionUsers),
+      ];
+      if (notifyUserIds.length > 0) {
+        pendingEmails.push({
+          userIds: notifyUserIds,
+          subject: "Dokumen Resmi Diterbitkan",
+          message: `Naskah "${submission.title}" dengan nomor ${finalCode} telah resmi diterbitkan.`,
+          link: `/submission/${submission.id}`,
+        });
+      }
+
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Destroy(submission_id: string) {

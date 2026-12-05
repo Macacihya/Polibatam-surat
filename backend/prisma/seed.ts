@@ -10,6 +10,7 @@ async function main() {
       nama: "Super Administrator (Dummy)",
       email: "admin@polibatam.ac.id",
       is_admin: true,
+      role: "ADMIN",
       unit: "Pusat Informasi & Komputer (P3M)",
       staff: "Tenaga Kependidikan",
       status_karyawan: "PNS",
@@ -19,6 +20,7 @@ async function main() {
       nama: "Regina Administrasi, S.Sos (Dummy)",
       email: "administrasi@polibatam.ac.id",
       is_admin: true,
+      role: "ADMIN",
       unit: "Urusan Administrasi",
       staff: "Administrasi",
       status_karyawan: "PNS",
@@ -28,6 +30,7 @@ async function main() {
       nama: "Dr. Budi Santoso, M.Kom (Dummy)",
       email: "dosen@polibatam.ac.id",
       is_admin: false,
+      role: "PEGAWAI",
       unit: "Jurusan Teknik Informatika",
       staff: "Tenaga Pendidik",
       status_karyawan: "Dosen Tetap",
@@ -38,6 +41,7 @@ async function main() {
       nama: "Ahmad Fauzi, M.T.",
       email: "ahmad@polibatam.ac.id",
       is_admin: false,
+      role: "VERIFIKATOR",
       unit: "Jurusan Teknik Elektro",
       staff: "Tenaga Pendidik",
       status_karyawan: "PNS",
@@ -48,6 +52,7 @@ async function main() {
       nama: "Siti Rahmawati, S.tr.kom",
       email: "staff@polibatam.ac.id",
       is_admin: false,
+      role: "STAFF_TU",
       unit: "Bagian Umum & Keuangan",
       staff: "Tenaga Kependidikan",
       status_karyawan: "Pegawai Tetap",
@@ -58,6 +63,7 @@ async function main() {
       nama: "Hendra Wijaya, M.si.",
       email: "hendra@polibatam.ac.id",
       is_admin: false,
+      role: "PIMPINAN",
       unit: "Wakil Direktur I",
       staff: "Wakil Direktur",
       status_karyawan: "PNS",
@@ -67,6 +73,7 @@ async function main() {
       nama: "Dr. Ahmad Riyadi, S.T., M.T. (Wakil Direktur I)",
       email: "wadir@polibatam.ac.id",
       is_admin: false,
+      role: "PIMPINAN",
       unit: "Pimpinan Politeknik Negeri Batam",
       staff: "Wakil Direktur",
       status_karyawan: "PNS",
@@ -76,6 +83,7 @@ async function main() {
       nama: "Ir. Bambang Hendrawan, S.T., M.S.M., Ph.D. (Direktur)",
       email: "direktur@polibatam.ac.id",
       is_admin: false,
+      role: "PIMPINAN",
       unit: "Pimpinan Politeknik Negeri Batam",
       staff: "Direktur",
       status_karyawan: "PNS",
@@ -157,6 +165,50 @@ async function main() {
     if (!existing) {
       await prisma.tbl_notification.create({ data: n });
     }
+  }
+
+  // 5. Master Jenis Naskah Dinas
+  const docTypes = [
+    { code: "SK_HONOR", name: "SK Honor", description: "Surat Keputusan dengan honorarium" },
+    { code: "SK_NON_HONOR", name: "SK Non-Honor", description: "Surat Keputusan tanpa honorarium" },
+    { code: "PERDIR", name: "Perdir", description: "Peraturan Direktur Politeknik Negeri Batam" },
+    { code: "SURAT_TUGAS", name: "Surat Tugas", description: "Surat Tugas Pegawai/Dosen" },
+    { code: "SURAT_KEPUTUSAN", name: "Surat Keputusan", description: "Surat Keputusan Umum" },
+  ];
+
+  for (const dt of docTypes) {
+    await prisma.tbm_document_type.upsert({
+      where: { code: dt.code },
+      update: {},
+      create: dt,
+    });
+  }
+
+  // 6. Default 3 Tahap Verifikasi (Kepala Unit -> Wakil Direktur -> Direktur) jika belum ada
+  const stageCount = await prisma.tbm_verification_stage.count();
+  if (stageCount === 0) {
+    await prisma.tbm_verification_stage.createMany({
+      data: [
+        {
+          id: 1,
+          name: "Verifikasi Kepala Unit",
+          is_by_unit: true,
+          description: "Verifikasi oleh Atasan Langsung / Kepala Unit pengusul",
+        },
+        {
+          id: 2,
+          name: "Verifikasi Wakil Direktur",
+          is_by_unit: false,
+          description: "Verifikasi oleh Wakil Direktur terkait",
+        },
+        {
+          id: 3,
+          name: "Pengesahan Direktur",
+          is_by_unit: false,
+          description: "Persetujuan akhir oleh Direktur Polibatam",
+        },
+      ],
+    });
   }
 
   console.log("Seeding data dummy berhasil!");

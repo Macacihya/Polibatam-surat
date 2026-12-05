@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 export const DocumentSchema = z.object({
-  type: z.enum(["SURAT_TUGAS", "SURAT_KEPUTUSAN"]),
+  type: z.string().min(1, "Jenis naskah dinas wajib diisi"),
   date: z.coerce.date(),
   filepath: z.string().min(1, "File is required"),
+  pdf_filepath: z.string().optional().nullable(),
+  barcode_payload: z.string().optional().nullable(),
   code: z.string().min(1, "Nomor Surat is required"),
   name: z.string().min(1, "Nama Surat is required"),
   remarks: z.string().optional(),

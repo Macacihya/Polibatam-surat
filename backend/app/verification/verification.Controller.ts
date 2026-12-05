@@ -51,6 +51,7 @@ class VerificationController {
         page: page ? Number(page) : undefined,
         page_size: page_size ? Number(page_size) : undefined,
         search: search ? String(search) : undefined,
+        user: req.cookies.user,
       });
 
       return Ok({
@@ -67,13 +68,14 @@ class VerificationController {
   async Approve(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const { remarks } = req.body;
+      const { remarks, stage } = req.body;
       const user = req.cookies.user;
 
       await submissionRepository.VerifySubmission({
         submission_id: id,
         action: "APPROVE",
         remarks,
+        expected_stage: stage !== undefined ? Number(stage) : undefined,
         user,
       });
 
@@ -83,10 +85,34 @@ class VerificationController {
     }
   }
 
+  async RequestRevision(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { remarks, stage } = req.body;
+      const user = req.cookies.user;
+
+      if (!remarks || String(remarks).trim() === "") {
+        throw new Error("Catatan revisi wajib diisi.");
+      }
+
+      await submissionRepository.VerifySubmission({
+        submission_id: id,
+        action: "REVISION",
+        remarks,
+        expected_stage: stage !== undefined ? Number(stage) : undefined,
+        user,
+      });
+
+      return Ok({ res, message: "Permintaan revisi berhasil dikirim." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
   async Reject(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const { remarks } = req.body;
+      const { remarks, stage } = req.body;
       const user = req.cookies.user;
 
       if (!remarks) {
@@ -97,6 +123,7 @@ class VerificationController {
         submission_id: id,
         action: "REJECT",
         remarks,
+        expected_stage: stage !== undefined ? Number(stage) : undefined,
         user,
       });
 

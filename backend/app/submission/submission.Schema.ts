@@ -3,6 +3,7 @@ import { z } from "zod";
 export const SubmissionStatus = {
   DRAFT: "DRAFT",
   POSTED: "POSTED",
+  REVISION: "REVISION",
   APPROVED: "APPROVED",
   PUBLISHED: "PUBLISHED",
   REJECTED: "REJECTED",
@@ -20,6 +21,7 @@ export const SubmissionSchema = z.object({
   editor_content: z.string().optional(),
 
 
+
   list_consider: z.array(z.string()).default([]),
   list_observe: z.array(z.string()).default([]),
   list_decide: z.array(z.string()).default([]),
@@ -28,6 +30,17 @@ export const SubmissionSchema = z.object({
 
   is_attachment: z.coerce.boolean().default(false),
   filepath_attachment: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        filename: z.string().optional(),
+        filepath: z.string(),
+      })
+    )
+    .optional()
+    .default([]),
+  keep_attachment_ids: z.array(z.string()).optional(),
 
   status: z.string().default(SubmissionStatus.POSTED),
 
@@ -39,9 +52,11 @@ export const SubmissionSchema = z.object({
 export type SubmissionSchema = z.infer<typeof SubmissionSchema>;
 
 export const SubmissionPublishSchema = z.object({
-  filepath: z.string().min(1, "Filepath is required"),
+  filepath: z.string().optional().default(""),
   title: z.string().min(1, "Title is required"),
-  code: z.string().min(1, "Code is required"),
+  type: z.string().optional(),
+  code: z.string().optional(),
+  auto_number: z.coerce.boolean().optional(),
   date: z.coerce.date(),
 
   groups: z.array(z.string()).default([]),
@@ -92,17 +107,21 @@ export const AssignVerifiersSchema = z.object({
 export type AssignVerifiersSchema = z.infer<typeof AssignVerifiersSchema>;
 
 export const VerifySubmissionSchema = z.object({
-  action: z.enum(["APPROVE", "REJECT"]),
+  action: z.enum(["APPROVE", "REVISION", "REJECT"]),
   remarks: z.string().optional(),
+  stage: z.coerce.number().int().min(1).max(3).optional(),
 }).refine(
   (data) => {
-    if (data.action === "REJECT" && (!data.remarks || data.remarks.trim() === "")) {
+    if (
+      (data.action === "REJECT" || data.action === "REVISION") &&
+      (!data.remarks || data.remarks.trim() === "")
+    ) {
       return false;
     }
     return true;
   },
   {
-    message: "Alasan penolakan wajib diisi jika menolak.",
+    message: "Catatan revisi atau alasan penolakan wajib diisi.",
     path: ["remarks"],
   }
 );
