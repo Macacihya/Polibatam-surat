@@ -2,6 +2,7 @@ import { Router } from "express";
 import { VerifyAuthToken } from "../middlewares/auth";
 import { Request, Response } from "express";
 import { Ok } from "../utils/api-response";
+import { normalizeUserRole } from "../constants";
 
 import AuthRoute from "../app/auth/auth.Route";
 
@@ -30,7 +31,14 @@ routes.get("/whoami", VerifyAuthToken, (req: Request, res: Response) => {
       ? [3]
       : [];
 
-  return Ok({ res, data: { ...user, verifier_stages } });
+  return Ok({
+    res,
+    data: {
+      ...user,
+      role: normalizeUserRole(user),
+      verifier_stages,
+    },
+  });
 });
 
 export default routes;

@@ -3,12 +3,13 @@ import prisma from "../../lib/prisma";
 import { PolibatamBiodata, PolibatamResponseBiodata, User } from "../../types";
 import { PolibatamAct } from "../../lib/polibatam";
 import { polibatamInstance } from "../../utils/axios";
+import { USER_ROLE, USER_ROLES, normalizeUserRole } from "../../constants";
 
 class UserRepository {
   async fetchAdmins() {
     return await prisma.tbm_user
       .findMany({
-        where: { is_admin: true },
+        where: { OR: [{ is_admin: true }, { role: USER_ROLE.ADMIN }] },
       })
       .then((users) => users.map((user) => user.nip));
   }
@@ -17,9 +18,10 @@ class UserRepository {
     for (const user of users) {
       if (!user.nip) continue;
 
+      const { role: _omitRole, is_admin: _omitAdmin, ...profileFields } = user;
       await prisma.tbm_user.upsert({
         where: { nip: user.nip },
-        update: user,
+        update: profileFields,
         create: user,
       });
     }
@@ -60,7 +62,10 @@ class UserRepository {
       });
     }
 
-    return user;
+    return {
+      ...user,
+      role: normalizeUserRole(user),
+    };
   }
 
   async FetchUser({
@@ -128,10 +133,13 @@ class UserRepository {
       });
     }
 
-    return user;
+    return {
+      ...user,
+      role: normalizeUserRole(user),
+    };
   };
 
-  async ToggleUserRole(nip: string) {
+  async ToggleUserRole(nip: string, role?: string) {
     return await prisma.$transaction(async (tx) => {
       const user = await tx.tbm_user.findUnique({
         where: { nip },
@@ -139,10 +147,28 @@ class UserRepository {
 
       if (!user) throw new Error("User not found");
 
+      let nextRole: string;
+      let nextIsAdmin: boolean;
+
+      if (role !== undefined && role !== null && String(role).trim() !== "") {
+        const normalized = String(role).trim().toUpperCase();
+        if (!USER_ROLES.includes(normalized)) {
+          throw new Error(
+            `Role tidak valid. Pilihan yang didukung: ${USER_ROLES.join(", ")}`
+          );
+        }
+        nextRole = normalized;
+        nextIsAdmin = normalized === USER_ROLE.ADMIN;
+      } else {
+        nextIsAdmin = !user.is_admin;
+        nextRole = nextIsAdmin ? USER_ROLE.ADMIN : USER_ROLE.PEGAWAI;
+      }
+
       return await tx.tbm_user.update({
         where: { nip },
         data: {
-          is_admin: !user.is_admin,
+          is_admin: nextIsAdmin,
+          role: nextRole,
         },
       });
     });

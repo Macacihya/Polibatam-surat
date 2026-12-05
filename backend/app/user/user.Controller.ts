@@ -57,6 +57,7 @@ class UserController {
           line_number: item.LINE_NUMBER,
 
           is_admin: admins.includes(item.NIP),
+          role: admins.includes(item.NIP) ? "ADMIN" : "PEGAWAI",
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,
@@ -103,10 +104,15 @@ class UserController {
   async ToggleUserRole(req: Request, res: Response) {
     try {
       const { id: NIP } = req.params;
+      const { role } = req.body || {};
 
-      const result = await UserRepository.ToggleUserRole(NIP);
+      const result = await UserRepository.ToggleUserRole(NIP, role);
 
-      return Ok({ res, data: result });
+      return Ok({
+        res,
+        data: result,
+        message: `Role pengguna berhasil diperbarui menjadi ${result.role}.`,
+      });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
