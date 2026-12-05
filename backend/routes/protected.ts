@@ -11,11 +11,13 @@ import NotificationRoute from "../app/notification/notification.Route";
 import VerificationRoute from "../app/verification/verification.Route";
 import TemplateRoute from "../app/template/template.Route";
 import DocumentTypeRoute from "../app/document-type/document-type.Route";
+import NumberingRoute from "../app/numbering/numbering.Route";
 
 const protectedRoutes = Router()
   .use("/dashboard", DashboardRoute)
   .use("/document", DocumentRoute)
   .use("/document-types", DocumentTypeRoute)
+  .use("/numbering", NumberingRoute)
   .use("/submission", SubmissionRoute)
   .use("/group", GroupRoute)
   .use("/unit", UnitRoute)

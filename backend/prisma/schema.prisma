@@ -384,3 +384,15 @@ model tbm_document_type {
   updated_at  DateTime @updatedAt
 }
 
+model tbm_numbering_pattern {
+  id           String   @id @default(cuid())
+  type         String   @unique
+  pattern      String
+  last_number  Int      @default(0)
+  year         Int      @default(2026)
+  reset_yearly Boolean  @default(true)
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+}
+

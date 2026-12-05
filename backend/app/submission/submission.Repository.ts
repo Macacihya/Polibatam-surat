@@ -7,6 +7,7 @@ import {
 } from "./submission.Schema";
 import { tbm_user } from "@prisma/client";
 import documentRepository from "../document/document.Repository";
+import numberingRepository from "../numbering/numbering.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
 import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
@@ -1370,11 +1371,27 @@ class SubmissionRepository {
 
     const pendingEmails: PendingEmail[] = [];
     const result = await prisma.$transaction(async (tx) => {
+      const resolvedType =
+        data.type || submissionRelations?.type || "SURAT_KEPUTUSAN";
+      const resolvedUnits =
+        data.units && data.units.length > 0 ? data.units : submissionUnits;
+
+      let finalCode = (data.code || "").trim();
+      if (!finalCode || data.auto_number) {
+        const generated = await numberingRepository.consumeNextNumber(
+          tx,
+          resolvedType,
+          resolvedUnits[0]
+        );
+        if (!finalCode) {
+          finalCode = generated.code;
+        }
+      }
+
       await documentRepository.store({
         body: {
-          type:
-            data.type || submissionRelations?.type || "SURAT_KEPUTUSAN",
-          code: data.code,
+          type: resolvedType,
+          code: finalCode,
           name: data.title,
           date: data.date,
           filepath: data.filepath,
@@ -1389,10 +1406,7 @@ class SubmissionRepository {
             data.groups && data.groups.length > 0
               ? data.groups
               : submissionGroups,
-          units:
-            data.units && data.units.length > 0
-              ? data.units
-              : submissionUnits,
+          units: resolvedUnits,
 
           remarks: "",
 
@@ -1417,7 +1431,7 @@ class SubmissionRepository {
         status: SubmissionStatus.PUBLISHED,
         creatorId: creator.id,
         isActive: true,
-        notes: `Versi resmi terbit (${data.code})`,
+        notes: `Versi resmi terbit (${finalCode})`,
       });
 
       await tx.tbl_submission_log.create({
@@ -1438,7 +1452,7 @@ class SubmissionRepository {
         pendingEmails.push({
           userIds: notifyUserIds,
           subject: "Dokumen Resmi Diterbitkan",
-          message: `Naskah "${submission.title}" dengan nomor ${data.code} telah resmi diterbitkan.`,
+          message: `Naskah "${submission.title}" dengan nomor ${finalCode} telah resmi diterbitkan.`,
           link: `/submission/${submission.id}`,
         });
       }

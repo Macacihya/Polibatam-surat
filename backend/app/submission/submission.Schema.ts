@@ -55,7 +55,8 @@ export const SubmissionPublishSchema = z.object({
   filepath: z.string().min(1, "Filepath is required"),
   title: z.string().min(1, "Title is required"),
   type: z.string().optional(),
-  code: z.string().min(1, "Code is required"),
+  code: z.string().optional(),
+  auto_number: z.coerce.boolean().optional(),
   date: z.coerce.date(),
 
   groups: z.array(z.string()).default([]),
