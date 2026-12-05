@@ -3,10 +3,12 @@ import { Router } from "express";
 import submissionMiddleware from "./submission.Middleware";
 import submissionController from "./submission.Controller";
 import verificationController from "../verification/verification.Controller";
+import { RequireRole } from "../../middlewares/auth";
+import { USER_ROLE } from "../../constants";
 
 const SubmissionRoute = Router()
   .put("/status/:id", submissionMiddleware.UpdateStatusMiddleware, submissionController.UpdateStatus)
-  .put("/publish/:id", submissionMiddleware.UploadMiddleware, submissionMiddleware.SchemaPublishMiddleware, submissionController.Publish)
+  .put("/publish/:id", RequireRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU), submissionMiddleware.UploadMiddleware, submissionMiddleware.SchemaPublishMiddleware, submissionController.Publish)
   .put("/assign-verifiers/:id", submissionMiddleware.CheckId, submissionMiddleware.SchemaAssignVerifiersMiddleware, submissionController.AssignVerifiers)
   .post("/assign-verifiers/:id", submissionMiddleware.CheckId, submissionMiddleware.SchemaAssignVerifiersMiddleware, submissionController.AssignVerifiers)
   .put("/verify/:id", submissionMiddleware.CheckId, submissionMiddleware.SchemaVerifyMiddleware, submissionController.VerifySubmission)
