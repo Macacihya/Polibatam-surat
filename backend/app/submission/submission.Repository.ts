@@ -55,6 +55,7 @@ class SubmissionRepository {
             where,
             include: {
               creator: true,
+              attachments: { orderBy: { created_at: "asc" } },
               verifications: {
                 include: { verifier: true },
                 orderBy: { stage: "asc" },
@@ -112,6 +113,7 @@ class SubmissionRepository {
           where,
           include: {
             creator: true,
+            attachments: { orderBy: { created_at: "asc" } },
             verifications: {
               include: { verifier: true },
               orderBy: { stage: "asc" },
@@ -221,6 +223,7 @@ class SubmissionRepository {
             verifier: true,
           },
         },
+        attachments: { orderBy: { created_at: "asc" } },
         template: true,
         creator: true,
         modifier: true,
@@ -236,14 +239,46 @@ class SubmissionRepository {
     creator: tbm_user;
   }) {
     return await prisma.$transaction(async (tx) => {
-      const { groups, users, units, ...payload } = data;
+      const {
+        groups,
+        users,
+        units,
+        attachments = [],
+        keep_attachment_ids: _omitKeep,
+        ...payload
+      } = data;
+
+      const normalizedAttachments =
+        attachments.length > 0
+          ? attachments
+          : payload.filepath_attachment
+          ? [
+              {
+                filename: payload.filepath_attachment,
+                filepath: payload.filepath_attachment,
+              },
+            ]
+          : [];
 
       const submission = await tx.tbl_submission.create({
         data: {
           ...payload,
+          is_attachment: normalizedAttachments.length > 0 || payload.is_attachment,
+          filepath_attachment:
+            normalizedAttachments[0]?.filepath || payload.filepath_attachment || "",
           creator_id: creator.id,
         },
       });
+
+      if (normalizedAttachments.length > 0) {
+        await tx.tbl_submission_attachment.createMany({
+          data: normalizedAttachments.map((att) => ({
+            submission_id: submission.id,
+            filename: att.filename || att.filepath,
+            filepath: att.filepath,
+          })),
+        });
+      }
 
       if (users.length > 0) {
         await tx.tbl_submission_user.createMany({
@@ -333,16 +368,58 @@ class SubmissionRepository {
     modifier: tbm_user;
   }) {
     return await prisma.$transaction(async (tx) => {
-      const { groups, users, units, ...payload } = data;
+      const {
+        groups,
+        users,
+        units,
+        attachments = [],
+        keep_attachment_ids,
+        ...payload
+      } = data;
 
       const existingSubmission = await tx.tbl_submission.findUnique({
         where: { id: submission_id },
+      });
+
+      if (Array.isArray(keep_attachment_ids)) {
+        await tx.tbl_submission_attachment.deleteMany({
+          where: {
+            submission_id,
+            ...(keep_attachment_ids.length > 0 && {
+              id: { notIn: keep_attachment_ids },
+            }),
+          },
+        });
+      }
+
+      if (attachments.length > 0) {
+        await tx.tbl_submission_attachment.createMany({
+          data: attachments.map((att) => ({
+            submission_id,
+            filename: att.filename || att.filepath,
+            filepath: att.filepath,
+          })),
+        });
+      }
+
+      const activeAttachments = await tx.tbl_submission_attachment.findMany({
+        where: { submission_id },
+        orderBy: { created_at: "asc" },
       });
 
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         data: {
           ...payload,
+          is_attachment:
+            activeAttachments.length > 0 ||
+            (!Array.isArray(keep_attachment_ids) && Boolean(payload.is_attachment)),
+          filepath_attachment:
+            activeAttachments.length > 0
+              ? activeAttachments[0].filepath
+              : Array.isArray(keep_attachment_ids)
+              ? ""
+              : payload.filepath_attachment || "",
           modifier_id: modifier.id,
         },
       });

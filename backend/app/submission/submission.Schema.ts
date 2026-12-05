@@ -29,6 +29,17 @@ export const SubmissionSchema = z.object({
 
   is_attachment: z.coerce.boolean().default(false),
   filepath_attachment: z.string().optional(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        filename: z.string().optional(),
+        filepath: z.string(),
+      })
+    )
+    .optional()
+    .default([]),
+  keep_attachment_ids: z.array(z.string()).optional(),
 
   status: z.string().default(SubmissionStatus.POSTED),
 

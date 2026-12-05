@@ -225,6 +225,16 @@ model tbl_submission {
   documents     tbl_document[]
   logs          tbl_submission_log[]
   verifications tbl_submission_verification[]
+  attachments   tbl_submission_attachment[]
+}
+
+model tbl_submission_attachment {
+  id            String         @id @default(cuid())
+  submission_id String
+  filename      String
+  filepath      String
+  created_at    DateTime       @default(now())
+  submission    tbl_submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
 }
 
 model tbl_submission_log {

@@ -1,7 +1,7 @@
 import { ENV } from "../constants";
 
 const KEY_OBJECT_LIST: string[] = [];
-const KEY_ARRAY_KEY: string[] = ["histories"];
+const KEY_ARRAY_KEY: string[] = ["histories", "attachments"];
 
 const KEY_FILEPATH_LIST: string[] = [
   "photo",
