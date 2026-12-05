@@ -42,6 +42,7 @@ export type SubmissionSchema = z.infer<typeof SubmissionSchema>;
 export const SubmissionPublishSchema = z.object({
   filepath: z.string().min(1, "Filepath is required"),
   title: z.string().min(1, "Title is required"),
+  type: z.string().optional(),
   code: z.string().min(1, "Code is required"),
   date: z.coerce.date(),
 

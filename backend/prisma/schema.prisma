@@ -128,15 +128,10 @@ model tbm_group_unit {
   group     tbm_group @relation(fields: [group_id], references: [id])
 }
 
-enum DocumentType {
-  SURAT_TUGAS
-  SURAT_KEPUTUSAN
-}
-
 model tbl_document {
-  id       String       @id @default(cuid())
-  type     DocumentType @default(SURAT_KEPUTUSAN)
-  date     DateTime?    @default(now())
+  id       String    @id @default(cuid())
+  type     String    @default("SURAT_KEPUTUSAN")
+  date     DateTime? @default(now())
   filepath String?
   code     String?
   name     String?

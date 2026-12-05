@@ -14,7 +14,7 @@ class DocumentRepository {
     start_date = moment().startOf("month").toDate(),
     end_date = moment().endOf("month").toDate(),
   }: {
-    type?: "SURAT_TUGAS" | "SURAT_KEPUTUSAN";
+    type?: string;
     search?: string;
     page?: number;
     page_size?: number;
@@ -23,9 +23,27 @@ class DocumentRepository {
     end_date?: Date;
   }) {
     return await prisma.$transaction(async (tx) => {
+      const typeFilter: Prisma.tbl_documentWhereInput =
+        !type || type === "ALL"
+          ? {}
+          : type === "SURAT_KEPUTUSAN"
+          ? {
+              type: {
+                in: [
+                  "SURAT_KEPUTUSAN",
+                  "Surat Keputusan",
+                  "SK Honor",
+                  "SK Non-Honor",
+                ],
+              },
+            }
+          : type === "SURAT_TUGAS"
+          ? { type: { in: ["SURAT_TUGAS", "Surat Tugas"] } }
+          : { type };
+
       // Base constraints always applied
       const baseWhere: Prisma.tbl_documentWhereInput = {
-        ...(type && { type }),
+        ...typeFilter,
         date: { gte: start_date, lte: end_date },
         is_deleted: false,
       };

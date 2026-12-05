@@ -942,7 +942,8 @@ class SubmissionRepository {
     return await prisma.$transaction(async (tx) => {
       await documentRepository.store({
         body: {
-          type: "SURAT_KEPUTUSAN",
+          type:
+            data.type || submissionRelations?.type || "SURAT_KEPUTUSAN",
           code: data.code,
           name: data.title,
           date: data.date,

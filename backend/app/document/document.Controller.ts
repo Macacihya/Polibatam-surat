@@ -15,7 +15,7 @@ class DocumentController {
 
         page: page ? Number(page) : 1,
         page_size: page_size ? Number(page_size) : 10,
-        type: type ? (type as any) : "SURAT_KEPUTUSAN",
+        type: type ? String(type) : undefined,
 
         user: req.cookies.user,
 
