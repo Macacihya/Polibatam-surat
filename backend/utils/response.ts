@@ -6,6 +6,7 @@ const KEY_ARRAY_KEY: string[] = ["histories", "attachments", "versions"];
 const KEY_FILEPATH_LIST: string[] = [
   "photo",
   "filepath",
+  "pdf_filepath",
   "filepath_attachment",
   "tte_link",
 ];

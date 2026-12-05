@@ -134,7 +134,8 @@ model tbl_document {
   id       String    @id @default(cuid())
   type     String    @default("SURAT_KEPUTUSAN")
   date     DateTime? @default(now())
-  filepath String?
+  filepath        String?
+  pdf_filepath    String?
   code            String?
   name            String?
   remarks         String? @default("")
