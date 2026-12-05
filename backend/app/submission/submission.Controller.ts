@@ -11,6 +11,8 @@ import {
 import templateRepository from "../template/template.Repository";
 import { DraftDocumentSchema } from "./submission.Schema";
 import submissionRepository from "./submission.Repository";
+import { USER_ROLE, normalizeUserRole } from "../../constants";
+import prisma from "../../lib/prisma";
 
 async function resolveBaseDocxPath(
   baseFilepath?: string,
@@ -31,11 +33,12 @@ async function resolveBaseDocxPath(
 class SubmissionController {
   async Get(req: Request, res: Response) {
     try {
-      const { status } = req.query;
+      const { status, type } = req.query;
       const { page, page_size, search } = req.query;
 
       const result = await submissionRepository.Fetch({
         status: status ? String(status) : undefined,
+        type: type && String(type) !== "ALL" ? String(type) : undefined,
 
         search: search ? String(search) : undefined,
         page: page ? Number(page) : 1,
@@ -58,10 +61,56 @@ class SubmissionController {
   async GetById(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
+      const user = req.cookies.user;
+      const role = normalizeUserRole(user);
 
       const submission = await submissionRepository.FetchById(submission_id);
+      if (!submission) throw new Error("Pengajuan tidak ditemukan.");
 
-      return Ok({ res, data: submission });
+      const isAdminOrTuOrPimpinan = (
+        [USER_ROLE.ADMIN, USER_ROLE.STAFF_TU, USER_ROLE.PIMPINAN] as string[]
+      ).includes(role);
+      const isCreator = submission.creator_id === user?.id;
+      const isAssignedVerifier = submission.verifications?.some(
+        (v: any) => v.verifier_id === user?.id || v.verifier?.nip === user?.nip
+      );
+
+      let isStageVerifier = false;
+      if (!isAdminOrTuOrPimpinan && !isCreator && !isAssignedVerifier && user?.id) {
+        const stageVerifier = await prisma.tbm_verification_stage_verifier.findFirst({
+          where: { user_id: user.id },
+        });
+        isStageVerifier = Boolean(stageVerifier);
+      }
+
+      let isTagged = false;
+      if (submission.status !== "DRAFT" && user?.id) {
+        const directUser = submission.users?.some((u: any) => u.user_id === user.id);
+        const directUnit =
+          Boolean(user.unit?.trim()) &&
+          submission.units?.some((u: any) => u.unit_name === user.unit);
+        let viaGroup = false;
+        const groupIds = (submission.groups || []).map((g: any) => g.group_id);
+        if (!directUser && !directUnit && groupIds.length > 0) {
+          const membership = await prisma.tbm_group_user.findFirst({
+            where: { user_id: user.id, group_id: { in: groupIds } },
+          });
+          viaGroup = Boolean(membership);
+        }
+        isTagged = Boolean(directUser || directUnit || viaGroup);
+      }
+
+      if (
+        !isAdminOrTuOrPimpinan &&
+        !isCreator &&
+        !isAssignedVerifier &&
+        !isStageVerifier &&
+        !isTagged
+      ) {
+        throw new Error("Anda tidak memiliki hak akses untuk melihat pengajuan ini.");
+      }
+
+      return Ok({ res, data: { ...submission, is_tagged: isTagged } });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
@@ -94,13 +143,26 @@ class SubmissionController {
   async Edit(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
+      const user = req.cookies.user;
+      const role = normalizeUserRole(user);
+
+      const existing = await submissionRepository.FetchById(submission_id);
+      if (!existing) throw new Error("Pengajuan tidak ditemukan.");
+
+      const isAdminOrTu = role === USER_ROLE.ADMIN || role === USER_ROLE.STAFF_TU;
+      if (!isAdminOrTu && existing.creator_id !== user?.id) {
+        throw new Error("Anda tidak memiliki izin untuk mengubah pengajuan ini.");
+      }
+      if (!["DRAFT", "REVISION"].includes(existing.status) && !isAdminOrTu) {
+        throw new Error(
+          existing.status === "REJECTED"
+            ? "Pengajuan yang sudah ditolak permanen tidak dapat diubah."
+            : "Pengajuan yang sedang diproses atau sudah disetujui tidak dapat diubah."
+        );
+      }
 
       if (req.body.editor_content) {
         const existingNorm = normalizeStoredFilepath(req.body.filepath);
-        const reuseName =
-          existingNorm && path.basename(existingNorm).startsWith("draft-")
-            ? path.basename(existingNorm)
-            : undefined;
         const baseDocxPath = await resolveBaseDocxPath(
           existingNorm,
           req.body.template_id
@@ -108,7 +170,6 @@ class SubmissionController {
         req.body.filepath = htmlToDocx({
           html: req.body.editor_content,
           baseDocxPath,
-          outputFileName: reuseName,
         });
       }
 
@@ -128,6 +189,20 @@ class SubmissionController {
     try {
       const { id: submission_id } = req.params;
       const { status, reject_remarks } = req.body;
+      const user = req.cookies.user;
+      const role = normalizeUserRole(user);
+      const isAdminOrTu = role === USER_ROLE.ADMIN || role === USER_ROLE.STAFF_TU;
+
+      const existing = await submissionRepository.FetchById(submission_id);
+      if (!existing) throw new Error("Pengajuan tidak ditemukan.");
+
+      if (status === "POSTED") {
+        if (!isAdminOrTu && existing.creator_id !== user?.id) {
+          throw new Error("Anda tidak memiliki izin untuk mengajukan surat ini.");
+        }
+      } else if (!isAdminOrTu) {
+        throw new Error("Hanya Admin atau Staf TU yang berwenang mengubah status pengajuan ini.");
+      }
 
       const submission = await submissionRepository.UpdateStatus({
         submission_id,
@@ -169,7 +244,7 @@ class SubmissionController {
         throw new Error("Anda tidak memiliki izin untuk menghapus pengajuan ini.");
       }
 
-      if (!["DRAFT", "POSTED", "REJECTED"].includes(submission.status) && !user?.is_admin) {
+      if (!["DRAFT", "POSTED", "REVISION", "REJECTED"].includes(submission.status) && !user?.is_admin) {
         throw new Error("Pengajuan yang sudah disetujui atau diterbitkan tidak dapat dihapus.");
       }
 
@@ -205,12 +280,13 @@ class SubmissionController {
   async VerifySubmission(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
-      const { action, remarks } = req.body;
+      const { action, remarks, stage } = req.body;
 
       const submission = await submissionRepository.VerifySubmission({
         submission_id,
         action,
         remarks,
+        expected_stage: stage,
         user: req.cookies.user,
       });
 
@@ -220,6 +296,8 @@ class SubmissionController {
         message:
           action === "APPROVE"
             ? "Persetujuan verifikasi berhasil disimpan."
+            : action === "REVISION"
+            ? "Permintaan revisi berhasil dikirim ke pengusul."
             : "Penolakan verifikasi berhasil disimpan.",
       });
     } catch (error) {
@@ -317,6 +395,16 @@ class SubmissionController {
           html: html || "<p></p>",
         },
       });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async GetVersions(req: Request, res: Response) {
+    try {
+      const { id: submission_id } = req.params;
+      const versions = await submissionRepository.GetVersions(submission_id);
+      return Ok({ res, data: versions });
     } catch (error) {
       return ErrorResponse({ res, error });
     }

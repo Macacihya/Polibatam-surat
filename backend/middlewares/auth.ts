@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import { logWithoutConsole } from "../lib/logger";
-import { User } from "../types";
-import { Unauthorized } from "../utils/api-response";
-import { polibatamInstance } from "../utils/axios";
+import { Forbidden, Unauthorized } from "../utils/api-response";
 import { DecryptToken } from "../utils/jwt";
 import userRepository from "../app/user/user.Repository";
+import { USER_ROLE, normalizeUserRole } from "../constants";
 
 export const VerifyAuthToken = async (
   req: Request,
@@ -38,3 +37,28 @@ export const VerifyAuthToken = async (
     return Unauthorized({ res, message: "Unauthorized" });
   }
 };
+
+export const RequireRole = (...allowedRoles: string[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = req.cookies?.user;
+    if (!user) {
+      return Unauthorized({ res, message: "Unauthorized" });
+    }
+
+    const effectiveRole = normalizeUserRole(user);
+    if (
+      user.is_admin ||
+      effectiveRole === USER_ROLE.ADMIN ||
+      allowedRoles.includes(effectiveRole)
+    ) {
+      return next();
+    }
+
+    return Forbidden({
+      res,
+      message: "Anda tidak memiliki hak akses untuk melakukan aksi ini.",
+    });
+  };
+};
+
+export const RequireAdmin = RequireRole(USER_ROLE.ADMIN);

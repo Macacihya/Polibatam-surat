@@ -11,6 +11,8 @@ import UserRepository from "../user/user.Repository";
 import { PolibatamAct } from "../../lib/polibatam";
 import { LoginSchema } from "./auth.Schema";
 import prisma from "../../lib/prisma";
+import { USER_ROLE, normalizeUserRole } from "../../constants";
+import verificationRepository from "../verification/verification.Repository";
 
 class AuthController {
   async Login(req: Request, res: Response) {
@@ -18,12 +20,13 @@ class AuthController {
       const data: LoginSchema = req.body;
 
       // Mode Dummy untuk Pengujian & Pengembangan Lokal
-      const dummyAccounts: Record<string, { nip: string; nama: string; email: string; is_admin: boolean; unit: string; staff: string; status_karyawan: string }> = {
+      const dummyAccounts: Record<string, { nip: string; nama: string; email: string; is_admin: boolean; role: string; unit: string; staff: string; status_karyawan: string }> = {
         admin: {
           nip: "admin",
           nama: "Super Administrator (Dummy)",
           email: "admin@polibatam.ac.id",
           is_admin: true,
+          role: USER_ROLE.ADMIN,
           unit: "Pusat Informasi & Komputer (P3M)",
           staff: "Tenaga Kependidikan",
           status_karyawan: "PNS",
@@ -33,6 +36,7 @@ class AuthController {
           nama: "Regina Administrasi, S.Sos (Dummy)",
           email: "administrasi@polibatam.ac.id",
           is_admin: true,
+          role: USER_ROLE.ADMIN,
           unit: "Urusan Administrasi",
           staff: "Administrasi",
           status_karyawan: "PNS",
@@ -42,6 +46,7 @@ class AuthController {
           nama: "Dr. Budi Santoso, M.Kom (Dummy)",
           email: "dosen@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PEGAWAI,
           unit: "Jurusan Teknik Informatika",
           staff: "Tenaga Pendidik",
           status_karyawan: "Dosen Tetap",
@@ -51,6 +56,7 @@ class AuthController {
           nama: "Dr. Budi Santoso, M.Kom (Dummy)",
           email: "dosen@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PEGAWAI,
           unit: "Jurusan Teknik Informatika",
           staff: "Tenaga Pendidik",
           status_karyawan: "Dosen Tetap",
@@ -60,6 +66,7 @@ class AuthController {
           nama: "Dr. Budi Santoso, M.Kom (Dummy)",
           email: "dosen@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PEGAWAI,
           unit: "Jurusan Teknik Informatika",
           staff: "Tenaga Pendidik",
           status_karyawan: "Dosen Tetap",
@@ -70,6 +77,7 @@ class AuthController {
           nama: "Ahmad Fauzi, M.T.",
           email: "ahmad@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.VERIFIKATOR,
           unit: "Jurusan Teknik Elektro",
           staff: "Tenaga Pendidik",
           status_karyawan: "PNS",
@@ -79,6 +87,7 @@ class AuthController {
           nama: "Ahmad Fauzi, M.T.",
           email: "ahmad@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.VERIFIKATOR,
           unit: "Jurusan Teknik Elektro",
           staff: "Tenaga Pendidik",
           status_karyawan: "PNS",
@@ -88,6 +97,7 @@ class AuthController {
           nama: "Ahmad Fauzi, M.T.",
           email: "ahmad@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.VERIFIKATOR,
           unit: "Jurusan Teknik Elektro",
           staff: "Tenaga Pendidik",
           status_karyawan: "PNS",
@@ -98,6 +108,7 @@ class AuthController {
           nama: "Siti Rahmawati, S.tr.kom",
           email: "staff@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.STAFF_TU,
           unit: "Bagian Umum & Keuangan",
           staff: "Tenaga Kependidikan",
           status_karyawan: "Pegawai Tetap",
@@ -107,6 +118,7 @@ class AuthController {
           nama: "Siti Rahmawati, S.tr.kom",
           email: "staff@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.STAFF_TU,
           unit: "Bagian Umum & Keuangan",
           staff: "Tenaga Kependidikan",
           status_karyawan: "Pegawai Tetap",
@@ -116,6 +128,7 @@ class AuthController {
           nama: "Siti Rahmawati, S.tr.kom",
           email: "staff@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.STAFF_TU,
           unit: "Bagian Umum & Keuangan",
           staff: "Tenaga Kependidikan",
           status_karyawan: "Pegawai Tetap",
@@ -126,6 +139,7 @@ class AuthController {
           nama: "Hendra Wijaya, M.si.",
           email: "hendra@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Wakil Direktur I",
           staff: "Wakil Direktur",
           status_karyawan: "PNS",
@@ -135,6 +149,7 @@ class AuthController {
           nama: "Hendra Wijaya, M.si.",
           email: "hendra@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Wakil Direktur I",
           staff: "Wakil Direktur",
           status_karyawan: "PNS",
@@ -144,6 +159,7 @@ class AuthController {
           nama: "Hendra Wijaya, M.si.",
           email: "hendra@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Wakil Direktur I",
           staff: "Wakil Direktur",
           status_karyawan: "PNS",
@@ -153,6 +169,7 @@ class AuthController {
           nama: "Hendra Wijaya, M.si.",
           email: "hendra@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Wakil Direktur I",
           staff: "Wakil Direktur",
           status_karyawan: "PNS",
@@ -162,6 +179,7 @@ class AuthController {
           nama: "Hendra Wijaya, M.si.",
           email: "hendra@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Wakil Direktur I",
           staff: "Wakil Direktur",
           status_karyawan: "PNS",
@@ -171,6 +189,7 @@ class AuthController {
           nama: "Ir. Bambang Hendrawan, S.T., M.S.M., Ph.D. (Direktur)",
           email: "direktur@polibatam.ac.id",
           is_admin: false,
+          role: USER_ROLE.PIMPINAN,
           unit: "Pimpinan Politeknik Negeri Batam",
           staff: "Direktur",
           status_karyawan: "PNS",
@@ -180,28 +199,25 @@ class AuthController {
       const lowerUsername = (data.username || "").trim().toLowerCase();
       if (dummyAccounts[lowerUsername]) {
         const dummy = dummyAccounts[lowerUsername];
+        const { role: _omitRole, is_admin: _omitAdmin, ...profileOnly } = dummy;
         const user = await prisma.tbm_user.upsert({
           where: { nip: dummy.nip },
-          update: dummy,
+          update: profileOnly,
           create: {
             id: dummy.nip,
             ...dummy,
           },
         });
 
-        const verifier_stages =
-          user.is_admin || dummy.nip === "admin"
-            ? [1, 2, 3]
-            : dummy.nip === "198001012005"
-            ? [1]
-            : dummy.nip === "staff"
-            ? [2]
-            : dummy.nip === "197903032003" || dummy.nip === "wadir"
-            ? [3]
-            : [];
+        if (user.is_deleted || user.is_active === false) {
+          throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
+        }
+
+        const verifier_stages = await verificationRepository.GetUserVerifierStages(user);
 
         const userWithStages = {
           ...user,
+          role: normalizeUserRole(user),
           verifier_stages,
         };
 
@@ -262,19 +278,15 @@ class AuthController {
         secretkey: loginResponse.data.secretkey,
       });
 
-      const verifier_stages =
-        user.is_admin || user.nip === "admin"
-          ? [1, 2, 3]
-          : user.nip === "198001012005"
-          ? [1]
-          : user.nip === "staff"
-          ? [2]
-          : user.nip === "197903032003" || user.nip === "wadir"
-          ? [3]
-          : [];
+      if (user.is_deleted || user.is_active === false) {
+        throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
+      }
+
+      const verifier_stages = await verificationRepository.GetUserVerifierStages(user);
 
       const userWithStages = {
         ...user,
+        role: normalizeUserRole(user),
         verifier_stages,
       };
 

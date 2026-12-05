@@ -16,6 +16,26 @@ export const MONTHS = [
   { id: 12, name: "December" },
 ];
 
+export const USER_ROLE = {
+  ADMIN: "ADMIN",
+  STAFF_TU: "STAFF_TU",
+  VERIFIKATOR: "VERIFIKATOR",
+  PIMPINAN: "PIMPINAN",
+  PEGAWAI: "PEGAWAI",
+} as const;
+
+export type UserRole = (typeof USER_ROLE)[keyof typeof USER_ROLE];
+
+export const USER_ROLES: string[] = Object.values(USER_ROLE);
+
+export function normalizeUserRole(user?: { is_admin?: boolean; role?: string | null } | null): UserRole {
+  if (!user) return USER_ROLE.PEGAWAI;
+  if (user.is_admin) return USER_ROLE.ADMIN;
+  const upper = (user.role || "").toUpperCase();
+  if (USER_ROLES.includes(upper)) return upper as UserRole;
+  return USER_ROLE.PEGAWAI;
+}
+
 export const NUM_ALPHABET = [
   "KESATU",
   "KEDUA",

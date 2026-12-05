@@ -16,7 +16,8 @@ import {
 } from "../../constants/submission";
 
 const Upload = UploadDocument.fields([
-  { name: "filepath_attachment", maxCount: 1 },
+  { name: "filepath_attachment", maxCount: 10 },
+  { name: "attachments", maxCount: 10 },
   { name: "filepath", maxCount: 1 },
 ]);
 
@@ -55,6 +56,37 @@ class SubmissionMiddleware {
         await HandleFileUpload(req, "filepath");
         await HandleFileUpload(req, "filepath_attachment");
 
+        const files = (req.files || {}) as {
+          [fieldName: string]: Express.Multer.File[];
+        };
+        const multiFiles = [
+          ...(files.filepath_attachment || []),
+          ...(files.attachments || []),
+        ];
+
+        if (multiFiles.length > 0) {
+          req.body.attachments = multiFiles.map((f) => ({
+            filename: f.originalname,
+            filepath: f.filename,
+          }));
+          req.body.filepath_attachment = multiFiles[0].filename;
+          req.body.is_attachment = true;
+        } else if (typeof req.body.attachments === "string") {
+          try {
+            req.body.attachments = JSON.parse(req.body.attachments);
+          } catch {
+            req.body.attachments = [];
+          }
+        }
+
+        if (typeof req.body.keep_attachment_ids === "string") {
+          try {
+            req.body.keep_attachment_ids = JSON.parse(req.body.keep_attachment_ids);
+          } catch {
+            req.body.keep_attachment_ids = undefined;
+          }
+        }
+
         next();
       } catch (error) {
         console.log(error);
@@ -80,6 +112,18 @@ class SubmissionMiddleware {
           req.body.template_values = JSON.parse(req.body.template_values);
         } catch {
           // keep as is
+        }
+      }
+
+      for (const arrayField of ["users", "groups", "units"] as const) {
+        const val = req.body[arrayField];
+        if (typeof val === "string") {
+          try {
+            const parsed = JSON.parse(val);
+            req.body[arrayField] = Array.isArray(parsed) ? parsed : val ? [val] : [];
+          } catch {
+            req.body[arrayField] = val ? [val] : [];
+          }
         }
       }
 
@@ -120,6 +164,10 @@ class SubmissionMiddleware {
       const { id: submission_id } = req.params;
       const submission = await submissionRepository.FetchById(submission_id);
       if (!submission) throw new Error("Submission not found.");
+
+      if (!req.body.filepath && submission.filepath) {
+        req.body.filepath = submission.filepath;
+      }
 
       const validate = await SubmissionPublishSchema.parse(req.body);
       if (

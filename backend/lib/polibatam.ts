@@ -78,6 +78,9 @@ class PolibatamClass {
           line_number: item.LINE_NUMBER,
 
           is_admin: false,
+          role: "PEGAWAI",
+          is_active: true,
+          tte_link: null,
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,

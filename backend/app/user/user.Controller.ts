@@ -6,6 +6,7 @@ import { PolibatamPegawai } from "../../types";
 import UserRepository from "./user.Repository";
 import { tbm_user } from "@prisma/client";
 import { PolibatamAct } from "../../lib/polibatam";
+import verificationRepository from "../verification/verification.Repository";
 
 class UserController {
   async GenerateUser(req: Request, res: Response) {
@@ -57,6 +58,9 @@ class UserController {
           line_number: item.LINE_NUMBER,
 
           is_admin: admins.includes(item.NIP),
+          role: admins.includes(item.NIP) ? "ADMIN" : "PEGAWAI",
+          is_active: true,
+          tte_link: null,
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,
@@ -73,16 +77,91 @@ class UserController {
 
   async GetUser(req: Request, res: Response) {
     try {
-      const { search, page, page_size } = req.query;
+      const { search, page, page_size, is_active } = req.query;
 
       const result = await UserRepository.FetchUser({
         search: search ? String(search) : undefined,
+        is_active:
+          is_active !== undefined && is_active !== ""
+            ? String(is_active) === "true"
+            : undefined,
 
         page: page ? Number(page) : 1,
         page_size: page_size ? Number(page_size) : 10,
       });
 
       return Ok({ res, data: result.data, pagination: result.pagination });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async CreateUser(req: Request, res: Response) {
+    try {
+      const result = await UserRepository.CreateUser(req.body);
+      return Ok({ res, data: result, message: "Pengguna berhasil ditambahkan." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async UpdateUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const result = await UserRepository.UpdateUser(id, req.body);
+      return Ok({ res, data: result, message: "Data pengguna berhasil diperbarui." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async DeleteUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const actor = req.cookies?.user;
+      const result = await UserRepository.DeleteUser(id, actor?.id);
+      return Ok({ res, data: result, message: "Pengguna berhasil dinonaktifkan/dihapus." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async GetProfile(req: Request, res: Response) {
+    try {
+      const user = req.cookies.user;
+      const fresh = await UserRepository.FetchUserByNIP(user.nip);
+      const verifier_stages = await verificationRepository.GetUserVerifierStages(
+        fresh || user
+      );
+      return Ok({
+        res,
+        data: {
+          ...(fresh || user),
+          verifier_stages,
+        },
+      });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async UpdateProfile(req: Request, res: Response) {
+    try {
+      const user = req.cookies.user;
+      const { tte_link, email, line_number } = req.body || {};
+      const nextTteLink = req.file ? req.file.filename : tte_link;
+
+      const updated = await UserRepository.UpdateMyProfile(user.id, {
+        tte_link: nextTteLink,
+        email,
+        line_number,
+      });
+
+      return Ok({
+        res,
+        data: updated,
+        message: "Profil dan link TTE berhasil diperbarui.",
+      });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
@@ -103,10 +182,15 @@ class UserController {
   async ToggleUserRole(req: Request, res: Response) {
     try {
       const { id: NIP } = req.params;
+      const { role } = req.body || {};
 
-      const result = await UserRepository.ToggleUserRole(NIP);
+      const result = await UserRepository.ToggleUserRole(NIP, role);
 
-      return Ok({ res, data: result });
+      return Ok({
+        res,
+        data: result,
+        message: `Role pengguna berhasil diperbarui menjadi ${result.role}.`,
+      });
     } catch (error) {
       return ErrorResponse({ res, error });
     }

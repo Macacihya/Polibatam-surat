@@ -6,7 +6,8 @@ class NotificationController {
   async Get(req: Request, res: Response) {
     try {
       const user = req.cookies.user;
-      const data = await notificationRepository.FetchByUser(user.id);
+      const unreadOnly = String(req.query.unread_only || "") === "true";
+      const data = await notificationRepository.FetchByUser(user.id, unreadOnly);
 
       return Ok({ res, data });
     } catch (error) {

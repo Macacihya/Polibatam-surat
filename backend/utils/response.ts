@@ -1,12 +1,14 @@
 import { ENV } from "../constants";
 
 const KEY_OBJECT_LIST: string[] = [];
-const KEY_ARRAY_KEY: string[] = ["histories"];
+const KEY_ARRAY_KEY: string[] = ["histories", "attachments", "versions"];
 
 const KEY_FILEPATH_LIST: string[] = [
   "photo",
   "filepath",
+  "pdf_filepath",
   "filepath_attachment",
+  "tte_link",
 ];
 const KEY_PATH_STRINGIFY_LIST: string[] = ["employee"];
 const KEY_DELETE_LIST: string[] = ["password", "is_deleted"];
