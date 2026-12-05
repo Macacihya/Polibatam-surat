@@ -184,6 +184,33 @@ async function main() {
     });
   }
 
+  // 6. Default 3 Tahap Verifikasi (Kepala Unit -> Wakil Direktur -> Direktur) jika belum ada
+  const stageCount = await prisma.tbm_verification_stage.count();
+  if (stageCount === 0) {
+    await prisma.tbm_verification_stage.createMany({
+      data: [
+        {
+          id: 1,
+          name: "Verifikasi Kepala Unit",
+          is_by_unit: true,
+          description: "Verifikasi oleh Atasan Langsung / Kepala Unit pengusul",
+        },
+        {
+          id: 2,
+          name: "Verifikasi Wakil Direktur",
+          is_by_unit: false,
+          description: "Verifikasi oleh Wakil Direktur terkait",
+        },
+        {
+          id: 3,
+          name: "Pengesahan Direktur",
+          is_by_unit: false,
+          description: "Persetujuan akhir oleh Direktur Polibatam",
+        },
+      ],
+    });
+  }
+
   console.log("Seeding data dummy berhasil!");
 }
 

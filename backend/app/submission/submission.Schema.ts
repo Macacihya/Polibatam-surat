@@ -108,6 +108,7 @@ export type AssignVerifiersSchema = z.infer<typeof AssignVerifiersSchema>;
 export const VerifySubmissionSchema = z.object({
   action: z.enum(["APPROVE", "REVISION", "REJECT"]),
   remarks: z.string().optional(),
+  stage: z.coerce.number().int().min(1).max(3).optional(),
 }).refine(
   (data) => {
     if (

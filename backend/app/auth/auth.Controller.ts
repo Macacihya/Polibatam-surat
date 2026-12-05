@@ -12,6 +12,7 @@ import { PolibatamAct } from "../../lib/polibatam";
 import { LoginSchema } from "./auth.Schema";
 import prisma from "../../lib/prisma";
 import { USER_ROLE, normalizeUserRole } from "../../constants";
+import verificationRepository from "../verification/verification.Repository";
 
 class AuthController {
   async Login(req: Request, res: Response) {
@@ -212,16 +213,7 @@ class AuthController {
           throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
         }
 
-        const verifier_stages =
-          user.is_admin || dummy.nip === "admin"
-            ? [1, 2, 3]
-            : dummy.nip === "198001012005"
-            ? [1]
-            : dummy.nip === "staff"
-            ? [2]
-            : dummy.nip === "197903032003" || dummy.nip === "wadir"
-            ? [3]
-            : [];
+        const verifier_stages = await verificationRepository.GetUserVerifierStages(user);
 
         const userWithStages = {
           ...user,
@@ -290,16 +282,7 @@ class AuthController {
         throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
       }
 
-      const verifier_stages =
-        user.is_admin || user.nip === "admin"
-          ? [1, 2, 3]
-          : user.nip === "198001012005"
-          ? [1]
-          : user.nip === "staff"
-          ? [2]
-          : user.nip === "197903032003" || user.nip === "wadir"
-          ? [3]
-          : [];
+      const verifier_stages = await verificationRepository.GetUserVerifierStages(user);
 
       const userWithStages = {
         ...user,

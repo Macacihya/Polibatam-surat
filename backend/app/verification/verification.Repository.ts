@@ -1,7 +1,45 @@
 import prisma from "../../lib/prisma";
 import { SubmissionStatus } from "../submission/submission.Schema";
+import { USER_ROLE, normalizeUserRole } from "../../constants";
 
 class VerificationRepository {
+  async GetUserVerifierStages(user?: {
+    id?: string;
+    nip?: string;
+    is_admin?: boolean;
+    role?: string | null;
+  } | null): Promise<number[]> {
+    if (!user?.id) return [];
+    if (user.is_admin || normalizeUserRole(user) === USER_ROLE.ADMIN) {
+      return [1, 2, 3];
+    }
+
+    const [stageLinks, ledUnits, pendingAssigned] = await Promise.all([
+      prisma.tbm_verification_stage_verifier.findMany({
+        where: { user_id: user.id },
+        select: { stage_id: true },
+      }),
+      prisma.tbm_unit.findMany({
+        where: { leader_id: user.id, is_deleted: false },
+        select: { id: true },
+      }),
+      prisma.tbl_submission_verification.findMany({
+        where: {
+          verifier_id: user.id,
+          status: "PENDING",
+          submission: { is_deleted: false, status: SubmissionStatus.POSTED },
+        },
+        select: { stage: true },
+      }),
+    ]);
+
+    const stages = new Set<number>(stageLinks.map((s) => s.stage_id));
+    if (ledUnits.length > 0) stages.add(1);
+    for (const p of pendingAssigned) stages.add(p.stage);
+
+    return Array.from(stages).sort((a, b) => a - b);
+  }
+
   async GetStages() {
     let stages = await prisma.tbm_verification_stage.findMany({
       orderBy: { id: "asc" },
@@ -15,41 +53,44 @@ class VerificationRepository {
     });
 
     if (stages.length === 0) {
-      // Seed default 3 stages
+      // Seed default 3 stages: Kepala Unit -> Wakil Direktur -> Direktur Polibatam
       await prisma.tbm_verification_stage.createMany({
         data: [
           {
             id: 1,
-            name: "Verifikasi Unit",
+            name: "Verifikasi Kepala Unit",
             is_by_unit: true,
-            description: "Verifikasi oleh Pimpinan Unit/Kajur pengusul",
+            description: "Verifikasi oleh Atasan Langsung / Kepala Unit pengusul",
           },
           {
             id: 2,
-            name: "Verifikasi Bagian Umum",
+            name: "Verifikasi Wakil Direktur",
             is_by_unit: false,
-            description: "Verifikasi administrasi bagian umum & keuangan",
+            description: "Verifikasi oleh Wakil Direktur terkait",
           },
           {
             id: 3,
-            name: "Verifikasi Pimpinan",
+            name: "Pengesahan Direktur",
             is_by_unit: false,
-            description: "Pengesahan akhir oleh Wadir / Direktur",
+            description: "Persetujuan akhir oleh Direktur Polibatam",
           },
         ],
       });
 
-      // Hubungkan verifikator default jika ada akun dummy/seed
       const defaultUsers = await prisma.tbm_user.findMany({
         where: {
-          nip: { in: ["198001012005", "staff", "197903032003"] },
+          nip: { in: ["198001012005", "197903032003", "wadir", "direktur"] },
           is_deleted: false,
         },
       });
 
       for (const u of defaultUsers) {
         const stageId =
-          u.nip === "198001012005" ? 1 : u.nip === "staff" ? 2 : 3;
+          u.nip === "198001012005"
+            ? 1
+            : u.nip === "197903032003" || u.nip === "wadir"
+            ? 2
+            : 3;
         await prisma.tbm_verification_stage_verifier
           .create({
             data: {
@@ -157,24 +198,87 @@ class VerificationRepository {
     page = 1,
     page_size = 10,
     search = "",
+    user,
   }: {
     stage?: number;
     page?: number;
     page_size?: number;
     search?: string;
+    user?: any;
   }) {
     const current_stage = Number(stage) || 1;
     const skip = (Number(page) - 1) * Number(page_size);
     const take = Number(page_size);
 
-    const whereBase: any = {
-      is_deleted: false,
-      status: SubmissionStatus.POSTED,
+    const isAdmin =
+      Boolean(user?.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
+
+    const stageConfigs = await this.GetStages();
+    const stageConfigMap = new Map<number, (typeof stageConfigs)[number]>();
+    for (const sc of stageConfigs) stageConfigMap.set(sc.stage, sc);
+
+    let ledUnitNames: string[] = [];
+    if (!isAdmin && user?.id) {
+      const units = await prisma.tbm_unit.findMany({
+        where: { leader_id: user.id, is_deleted: false },
+        select: { name: true },
+      });
+      ledUnitNames = units.map((u) => u.name);
+    }
+
+    const buildStageWhere = (targetStage: number): any => {
+      const base: any = {
+        is_deleted: false,
+        status: SubmissionStatus.POSTED,
+        current_stage: targetStage,
+      };
+
+      if (isAdmin || !user?.id) return base;
+
+      const sc = stageConfigMap.get(targetStage);
+      const isGlobalStageVerifier = Boolean(
+        sc?.verifiers?.some((v: any) => v.id === user.id || v.nip === user.nip)
+      );
+
+      if (isGlobalStageVerifier) return base;
+
+      const stageAccessOR: any[] = [
+        {
+          verifications: {
+            some: {
+              stage: targetStage,
+              verifier_id: user.id,
+              status: "PENDING",
+            },
+          },
+        },
+      ];
+
+      if (targetStage === 1 && ledUnitNames.length > 0) {
+        stageAccessOR.push({
+          creator: { unit: { in: ledUnitNames } },
+        });
+      }
+
+      return {
+        ...base,
+        AND: [{ OR: stageAccessOR }],
+      };
     };
 
+    const whereStage1 = buildStageWhere(1);
+    const whereStage2 = buildStageWhere(2);
+    const whereStage3 = buildStageWhere(3);
+
+    const activeWhereBase =
+      current_stage === 1
+        ? whereStage1
+        : current_stage === 2
+        ? whereStage2
+        : buildStageWhere(current_stage);
+
     const whereStage: any = {
-      ...whereBase,
-      current_stage: current_stage,
+      ...activeWhereBase,
       ...(search ? { title: { contains: search, mode: "insensitive" } } : {}),
     };
 
@@ -186,33 +290,67 @@ class VerificationRepository {
         orderBy: { updated_at: "desc" },
         include: {
           creator: true,
+          units: true,
+          attachments: true,
           verifications: {
+            orderBy: { stage: "asc" },
             include: { verifier: true },
           },
         },
       }),
       prisma.tbl_submission.count({ where: whereStage }),
-      prisma.tbl_submission.count({
-        where: { ...whereBase, current_stage: 1 },
-      }),
-      prisma.tbl_submission.count({
-        where: { ...whereBase, current_stage: 2 },
-      }),
-      prisma.tbl_submission.count({
-        where: { ...whereBase, current_stage: 3 },
-      }),
+      prisma.tbl_submission.count({ where: whereStage1 }),
+      prisma.tbl_submission.count({ where: whereStage2 }),
+      prisma.tbl_submission.count({ where: whereStage3 }),
     ]);
 
-    const formattedRows = rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      type: r.type,
-      status: r.status,
-      current_stage: r.current_stage,
-      creator: r.creator,
-      created_at: r.created_at,
-      stage_entered_at: r.updated_at,
-    }));
+    const formattedRows = rows.map((r) => {
+      const totalStages = r.total_stages || 3;
+      const stageDetails = Array.from({ length: totalStages }, (_, idx) => {
+        const st = idx + 1;
+        const v = r.verifications.find((x) => x.stage === st);
+        const cfg = stageConfigMap.get(st);
+        const candidates = cfg?.verifiers || [];
+        const verifiersList =
+          v?.status === "PENDING" && candidates.length > 0
+            ? candidates
+            : v?.verifier
+            ? [v.verifier]
+            : candidates;
+
+        return {
+          stage: st,
+          stage_name: v?.stage_name || cfg?.name || `Tahap ${st}`,
+          status: v?.status || "PENDING",
+          verifier: v?.verifier || null,
+          acted_by: v && v.status !== "PENDING" ? v.verifier : null,
+          acted_at: v && v.status !== "PENDING" ? v.acted_at || v.updated_at : null,
+          remarks: v?.remarks || null,
+          candidate_verifiers: verifiersList.map((u: any) => ({
+            id: u.id,
+            nip: u.nip,
+            nama: u.nama,
+            unit: u.unit,
+          })),
+        };
+      });
+
+      return {
+        id: r.id,
+        title: r.title,
+        type: r.type,
+        status: r.status,
+        current_stage: r.current_stage,
+        total_stages: totalStages,
+        pickup_plan: r.pickup_plan,
+        units: r.units.map((u) => u.unit_name),
+        attachments_count: r.attachments.length || (r.is_attachment ? 1 : 0),
+        creator: r.creator,
+        created_at: r.created_at,
+        stage_entered_at: r.updated_at,
+        verifications: stageDetails,
+      };
+    });
 
     return {
       rows: formattedRows,
@@ -229,27 +367,37 @@ class VerificationRepository {
   }
 
   async GetTracking(submission_id: string) {
-    const submission = await prisma.tbl_submission.findFirst({
-      where: { id: submission_id, is_deleted: false },
-      include: {
-        creator: true,
-        verifications: {
-          include: { verifier: true },
+    const [submission, stageConfigs] = await Promise.all([
+      prisma.tbl_submission.findFirst({
+        where: { id: submission_id, is_deleted: false },
+        include: {
+          creator: true,
+          verifications: {
+            include: { verifier: true },
+          },
+          logs: {
+            orderBy: { created_at: "desc" },
+            include: { creator: true },
+          },
         },
-        logs: {
-          orderBy: { created_at: "desc" },
-          include: { creator: true },
-        },
-      },
-    });
+      }),
+      this.GetStages(),
+    ]);
 
     if (!submission) throw new Error("Pengajuan tidak ditemukan");
 
-    const stageConfig = [
-      { stage: 1, name: "Verifikasi Unit" },
-      { stage: 2, name: "Verifikasi Bagian Umum" },
-      { stage: 3, name: "Verifikasi Pimpinan" },
-    ];
+    const stageConfig =
+      stageConfigs.length > 0
+        ? stageConfigs.map((s) => ({
+            stage: s.stage,
+            name: s.name,
+            verifiers: s.verifiers,
+          }))
+        : [
+            { stage: 1, name: "Verifikasi Kepala Unit", verifiers: [] as any[] },
+            { stage: 2, name: "Verifikasi Wakil Direktur", verifiers: [] as any[] },
+            { stage: 3, name: "Pengesahan Direktur", verifiers: [] as any[] },
+          ];
 
     const steps = stageConfig.map((sc) => {
       const v = submission.verifications.find((x) => x.stage === sc.stage);
@@ -286,12 +434,18 @@ class VerificationRepository {
       }
 
       const acted = state === "DONE" || state === "REVISION" || state === "REJECTED";
+      const candidateVerifiers =
+        sc.verifiers && sc.verifiers.length > 0
+          ? sc.verifiers
+          : v?.verifier
+          ? [v.verifier]
+          : [];
 
       return {
         stage: sc.stage,
         name: v?.stage_name || sc.name,
         state,
-        verifiers: v?.verifier ? [v.verifier] : [],
+        verifiers: acted && v?.verifier ? [v.verifier] : candidateVerifiers,
         acted_by: acted ? v?.verifier : null,
         acted_at: acted ? v?.acted_at || v?.updated_at : null,
         remarks: state === "REJECTED" || state === "REVISION" ? v?.remarks : null,

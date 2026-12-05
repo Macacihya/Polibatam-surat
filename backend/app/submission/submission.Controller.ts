@@ -285,12 +285,13 @@ class SubmissionController {
   async VerifySubmission(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
-      const { action, remarks } = req.body;
+      const { action, remarks, stage } = req.body;
 
       const submission = await submissionRepository.VerifySubmission({
         submission_id,
         action,
         remarks,
+        expected_stage: stage,
         user: req.cookies.user,
       });
 
