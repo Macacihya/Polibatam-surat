@@ -84,6 +84,35 @@ class Controller {
       return ErrorResponse({ res, error });
     }
   }
+
+  async create(req: Request, res: Response) {
+    try {
+      const data = await UnitRepository.create(req.body);
+      return Ok({ res, data, message: "Unit berhasil ditambahkan." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async update(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await UnitRepository.update(id, req.body);
+      return Ok({ res, data, message: "Unit berhasil diperbarui." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async destroy(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await UnitRepository.destroy(id);
+      return Ok({ res, data, message: "Unit berhasil dihapus." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
 }
 
 export const UnitController = new Controller();

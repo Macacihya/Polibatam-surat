@@ -6,4 +6,7 @@ export const UnitRoute = Router()
   .post("/generate", RequireAdmin, UnitController.generateUnit)
 
   .get("/", UnitController.get)
-  .get("/:id", UnitController.getOne);
+  .get("/:id", UnitController.getOne)
+  .post("/", RequireAdmin, UnitController.create)
+  .put("/:id", RequireAdmin, UnitController.update)
+  .delete("/:id", RequireAdmin, UnitController.destroy);
