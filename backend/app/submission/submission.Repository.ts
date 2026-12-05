@@ -10,8 +10,23 @@ import documentRepository from "../document/document.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
 import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
+import { notifyUsersByEmail } from "../../utils/mailer";
+
+type PendingEmail = {
+  userIds: string[];
+  subject: string;
+  message: string;
+  link?: string;
+};
 
 class SubmissionRepository {
+  private dispatchPendingEmails(emails: PendingEmail[]) {
+    if (!emails.length) return;
+    void Promise.allSettled(
+      emails.map((e) => notifyUsersByEmail(e))
+    ).catch(() => {});
+  }
+
   private async notifyStageVerifiers(
     tx: Prisma.TransactionClient,
     {
@@ -20,12 +35,14 @@ class SubmissionRepository {
       title,
       message,
       extraUserIds = [],
+      pendingEmails,
     }: {
       stage: number;
       submissionId: string;
       title: string;
       message: string;
       extraUserIds?: (string | null | undefined)[];
+      pendingEmails?: PendingEmail[];
     }
   ) {
     const stageVerifiers = await tx.tbm_verification_stage_verifier.findMany({
@@ -42,19 +59,30 @@ class SubmissionRepository {
 
     if (targets.length === 0) return;
 
+    const link = `/submission/${submissionId}`;
     await tx.tbl_notification.createMany({
       data: targets.map((user_id) => ({
         user_id,
         title,
         message,
-        link: `/submission/${submissionId}`,
+        link,
       })),
     });
+
+    if (pendingEmails) {
+      pendingEmails.push({
+        userIds: targets,
+        subject: title,
+        message,
+        link,
+      });
+    }
   }
 
   private async initializeVerificationStages(
     tx: Prisma.TransactionClient,
-    submission: { id: string; title: string; creator_id: string | null }
+    submission: { id: string; title: string; creator_id: string | null },
+    pendingEmails?: PendingEmail[]
   ) {
     const existingVerifications = await tx.tbl_submission_verification.count({
       where: { submission_id: submission.id },
@@ -144,6 +172,7 @@ class SubmissionRepository {
       title: `Tugas ${stage1Name} (Tahap 1)`,
       message: `Pengajuan "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
       extraUserIds: [stage1VerifierId],
+      pendingEmails,
     });
   }
   async Fetch({
@@ -374,7 +403,8 @@ class SubmissionRepository {
     data: SubmissionSchema;
     creator: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const {
         groups,
         users,
@@ -449,7 +479,7 @@ class SubmissionRepository {
       }
 
       if (submission.status === SubmissionStatus.POSTED) {
-        await this.initializeVerificationStages(tx, submission);
+        await this.initializeVerificationStages(tx, submission, pendingEmails);
       }
 
       await tx.tbl_submission_log.create({
@@ -464,6 +494,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Update({
@@ -475,7 +507,8 @@ class SubmissionRepository {
     data: SubmissionSchema;
     modifier: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const {
         groups,
         users,
@@ -576,6 +609,7 @@ class SubmissionRepository {
           title: "Pengajuan Diajukan Ulang (Revisi)",
           message: `Pengajuan "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
           extraUserIds: [firstVerification?.verifier_id],
+          pendingEmails,
         });
       } else if (existingSubmission?.status == SubmissionStatus.REVISION) {
         await tx.tbl_submission.update({
@@ -640,6 +674,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   private createDocumentList({
@@ -687,7 +723,8 @@ class SubmissionRepository {
 
     reject_remarks?: string;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         include: { creator: true },
@@ -699,7 +736,7 @@ class SubmissionRepository {
       });
 
       if (status === SubmissionStatus.POSTED) {
-        await this.initializeVerificationStages(tx, submission);
+        await this.initializeVerificationStages(tx, submission, pendingEmails);
       }
 
       switch (status) {
@@ -750,6 +787,8 @@ class SubmissionRepository {
 
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async AssignVerifiers({
@@ -761,7 +800,8 @@ class SubmissionRepository {
     verifiers: { stage: number; stage_name?: string; verifier_id: string }[];
     user: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.findFirst({
         where: { id: submission_id, is_deleted: false },
       });
@@ -836,10 +876,18 @@ class SubmissionRepository {
             link: `/submission/${submission.id}`,
           },
         });
+        pendingEmails.push({
+          userIds: [firstVerifier.verifier_id],
+          subject: `Tugas ${stage1Name} (Tahap 1)`,
+          message: `Pengajuan SK "${submission.title}" menunggu peninjauan dan verifikasi administrasi Anda.`,
+          link: `/submission/${submission.id}`,
+        });
       }
 
       return updatedSubmission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async VerifySubmission({
@@ -855,7 +903,8 @@ class SubmissionRepository {
     expected_stage?: number;
     user: tbm_user;
   }) {
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       const submission = await tx.tbl_submission.findFirst({
         where: { id: submission_id, is_deleted: false },
         include: {
@@ -975,13 +1024,21 @@ class SubmissionRepository {
         });
 
         if (submission.creator_id) {
+          const title = "Pengajuan SK Perlu Revisi";
+          const message = `Pengajuan "${submission.title}" perlu diperbaiki pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Catatan: ${remarks}`;
           await tx.tbl_notification.create({
             data: {
               user_id: submission.creator_id,
-              title: "Pengajuan SK Perlu Revisi",
-              message: `Pengajuan "${submission.title}" perlu diperbaiki pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Catatan: ${remarks}`,
+              title,
+              message,
               link: `/submission/${submission.id}`,
             },
+          });
+          pendingEmails.push({
+            userIds: [submission.creator_id],
+            subject: title,
+            message,
+            link: `/submission/${submission.id}`,
           });
         }
 
@@ -1016,13 +1073,21 @@ class SubmissionRepository {
         });
 
         if (submission.creator_id) {
+          const title = "Pengajuan SK Ditolak";
+          const message = `Pengajuan "${submission.title}" ditolak pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Alasan: ${remarks}`;
           await tx.tbl_notification.create({
             data: {
               user_id: submission.creator_id,
-              title: "Pengajuan SK Ditolak",
-              message: `Pengajuan "${submission.title}" ditolak pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Alasan: ${remarks}`,
+              title,
+              message,
               link: `/submission/${submission.id}`,
             },
+          });
+          pendingEmails.push({
+            userIds: [submission.creator_id],
+            subject: title,
+            message,
+            link: `/submission/${submission.id}`,
           });
         }
 
@@ -1079,6 +1144,7 @@ class SubmissionRepository {
           title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
           message: `Pengajuan "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
           extraUserIds: [nextVerification?.verifier_id],
+          pendingEmails,
         });
 
         return updated;
@@ -1140,18 +1206,28 @@ class SubmissionRepository {
       });
 
       if (submission.creator_id) {
+        const title = "Pengajuan SK Disetujui Penuh";
+        const message = `Pengajuan "${submission.title}" telah disetujui pada seluruh tahap verifikasi dan siap diterbitkan.`;
         await tx.tbl_notification.create({
           data: {
             user_id: submission.creator_id,
-            title: "Pengajuan SK Disetujui Penuh",
-            message: `Pengajuan "${submission.title}" telah disetujui pada seluruh tahap verifikasi dan siap diterbitkan.`,
+            title,
+            message,
             link: `/submission/${submission.id}`,
           },
+        });
+        pendingEmails.push({
+          userIds: [submission.creator_id],
+          subject: title,
+          message,
+          link: `/submission/${submission.id}`,
         });
       }
 
       return updated;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Publish({
@@ -1182,7 +1258,8 @@ class SubmissionRepository {
     const submissionUnits =
       submissionRelations?.units?.map((u: any) => u.unit_name) ?? [];
 
-    return await prisma.$transaction(async (tx) => {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
       await documentRepository.store({
         body: {
           type:
@@ -1233,8 +1310,23 @@ class SubmissionRepository {
         },
       });
 
+      const notifyUserIds = [
+        ...(submission.creator_id ? [submission.creator_id] : []),
+        ...(data.users && data.users.length > 0 ? data.users : submissionUsers),
+      ];
+      if (notifyUserIds.length > 0) {
+        pendingEmails.push({
+          userIds: notifyUserIds,
+          subject: "Dokumen Resmi Diterbitkan",
+          message: `Naskah "${submission.title}" dengan nomor ${data.code} telah resmi diterbitkan.`,
+          link: `/submission/${submission.id}`,
+        });
+      }
+
       return submission;
     });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
   }
 
   async Destroy(submission_id: string) {

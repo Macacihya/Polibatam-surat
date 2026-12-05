@@ -1,10 +1,13 @@
 import prisma from "../../lib/prisma";
 
 class NotificationRepository {
-  async FetchByUser(user_id: string) {
+  async FetchByUser(user_id: string, unreadOnly = false) {
     const [notifications, unread_count] = await Promise.all([
       prisma.tbl_notification.findMany({
-        where: { user_id },
+        where: {
+          user_id,
+          ...(unreadOnly && { is_read: false }),
+        },
         orderBy: { created_at: "desc" },
         take: 30,
       }),
