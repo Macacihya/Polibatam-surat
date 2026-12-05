@@ -14,12 +14,14 @@ import { NUM_ALPHABET } from "../../constants";
 class SubmissionRepository {
   async Fetch({
     status,
+    type,
     page = 1,
     page_size = 10,
     search,
     user,
   }: {
     status?: string;
+    type?: string;
     page?: number;
     page_size?: number;
     search?: string;
@@ -29,6 +31,7 @@ class SubmissionRepository {
       // Base constraints
       const baseWhere: Prisma.tbl_submissionWhereInput = {
         ...(status && { status }),
+        ...(type && type !== "ALL" && { type }),
         is_deleted: false,
       };
 

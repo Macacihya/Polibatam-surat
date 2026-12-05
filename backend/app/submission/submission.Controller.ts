@@ -33,11 +33,12 @@ async function resolveBaseDocxPath(
 class SubmissionController {
   async Get(req: Request, res: Response) {
     try {
-      const { status } = req.query;
+      const { status, type } = req.query;
       const { page, page_size, search } = req.query;
 
       const result = await submissionRepository.Fetch({
         status: status ? String(status) : undefined,
+        type: type && String(type) !== "ALL" ? String(type) : undefined,
 
         search: search ? String(search) : undefined,
         page: page ? Number(page) : 1,
