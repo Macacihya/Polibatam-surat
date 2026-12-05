@@ -9,6 +9,9 @@ const UserRoute = Router()
   .put("/role/:id", RequireAdmin, UserController.ToggleUserRole)
 
   .get("/", UserController.GetUser)
-  .get("/:id", UserController.GetUserByNIP);
+  .get("/:id", UserController.GetUserByNIP)
+  .post("/", RequireAdmin, UserController.CreateUser)
+  .put("/:id", RequireAdmin, UserController.UpdateUser)
+  .delete("/:id", RequireAdmin, UserController.DeleteUser);
 
 export default UserRoute;

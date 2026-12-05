@@ -79,6 +79,7 @@ class PolibatamClass {
 
           is_admin: false,
           role: "PEGAWAI",
+          is_active: true,
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,

@@ -50,6 +50,7 @@ model tbm_user {
   line_number           String?
   is_admin              Boolean @default(false)
   role                  String  @default("PEGAWAI")
+  is_active             Boolean @default(true)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt

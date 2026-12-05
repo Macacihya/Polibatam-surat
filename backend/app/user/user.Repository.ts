@@ -18,7 +18,7 @@ class UserRepository {
     for (const user of users) {
       if (!user.nip) continue;
 
-      const { role: _omitRole, is_admin: _omitAdmin, ...profileFields } = user;
+      const { role: _omitRole, is_admin: _omitAdmin, is_active: _omitActive, ...profileFields } = user;
       await prisma.tbm_user.upsert({
         where: { nip: user.nip },
         update: profileFields,
@@ -62,6 +62,10 @@ class UserRepository {
       });
     }
 
+    if (user.is_deleted || user.is_active === false) {
+      throw new Error("Akun pengguna tidak aktif.");
+    }
+
     return {
       ...user,
       role: normalizeUserRole(user),
@@ -72,14 +76,17 @@ class UserRepository {
     search,
     page = 1,
     page_size = 10,
+    is_active,
   }: {
     search?: string;
     page?: number;
     page_size?: number;
+    is_active?: boolean;
   }) {
     return await prisma.$transaction(async (tx) => {
       const where: Prisma.tbm_userWhereInput = {
         is_deleted: false,
+        ...(typeof is_active === "boolean" && { is_active }),
         ...(search && {
           OR: [
             { nip: { contains: search, mode: "insensitive" } },
@@ -112,7 +119,131 @@ class UserRepository {
 
   async FetchUserByNIP(nip: string) {
     return await prisma.tbm_user.findFirst({
-      where: { nip },
+      where: {
+        OR: [{ nip }, { id: nip }],
+        is_deleted: false,
+      },
+    });
+  }
+
+  async CreateUser(data: {
+    nip: string;
+    nama: string;
+    email?: string;
+    gelar_dpn?: string;
+    gelar_blk?: string;
+    unit?: string;
+    staff?: string;
+    status_karyawan?: string;
+    role?: string;
+    is_active?: boolean;
+  }) {
+    const nip = (data.nip || "").trim();
+    const nama = (data.nama || "").trim();
+    if (!nip || !nama) {
+      throw new Error("NIP dan Nama pengguna wajib diisi.");
+    }
+
+    const existing = await prisma.tbm_user.findFirst({
+      where: { OR: [{ nip }, { id: nip }] },
+    });
+    if (existing && !existing.is_deleted) {
+      throw new Error(`Pengguna dengan NIP "${nip}" sudah terdaftar.`);
+    }
+
+    const requestedRole = (data.role || USER_ROLE.PEGAWAI).toUpperCase();
+    if (!USER_ROLES.includes(requestedRole)) {
+      throw new Error(`Role tidak valid. Pilihan: ${USER_ROLES.join(", ")}`);
+    }
+
+    const payload = {
+      id: nip,
+      nip,
+      nama,
+      email: data.email || null,
+      gelar_dpn: data.gelar_dpn || null,
+      gelar_blk: data.gelar_blk || null,
+      unit: data.unit || null,
+      staff: data.staff || null,
+      status_karyawan: data.status_karyawan || null,
+      role: requestedRole,
+      is_admin: requestedRole === USER_ROLE.ADMIN,
+      is_active: data.is_active ?? true,
+      is_deleted: false,
+    };
+
+    if (existing && existing.is_deleted) {
+      return await prisma.tbm_user.update({
+        where: { id: existing.id },
+        data: payload,
+      });
+    }
+
+    return await prisma.tbm_user.create({ data: payload });
+  }
+
+  async UpdateUser(
+    idOrNip: string,
+    data: {
+      nama?: string;
+      email?: string;
+      gelar_dpn?: string;
+      gelar_blk?: string;
+      unit?: string;
+      staff?: string;
+      status_karyawan?: string;
+      role?: string;
+      is_active?: boolean;
+    }
+  ) {
+    const existing = await prisma.tbm_user.findFirst({
+      where: { OR: [{ id: idOrNip }, { nip: idOrNip }], is_deleted: false },
+    });
+    if (!existing) throw new Error("Pengguna tidak ditemukan.");
+
+    let roleUpdate: { role?: string; is_admin?: boolean } = {};
+    if (data.role !== undefined && data.role !== null && String(data.role).trim() !== "") {
+      const normalized = String(data.role).trim().toUpperCase();
+      if (!USER_ROLES.includes(normalized)) {
+        throw new Error(`Role tidak valid. Pilihan: ${USER_ROLES.join(", ")}`);
+      }
+      roleUpdate = {
+        role: normalized,
+        is_admin: normalized === USER_ROLE.ADMIN,
+      };
+    }
+
+    return await prisma.tbm_user.update({
+      where: { id: existing.id },
+      data: {
+        ...(data.nama !== undefined && { nama: data.nama.trim() }),
+        ...(data.email !== undefined && { email: data.email }),
+        ...(data.gelar_dpn !== undefined && { gelar_dpn: data.gelar_dpn }),
+        ...(data.gelar_blk !== undefined && { gelar_blk: data.gelar_blk }),
+        ...(data.unit !== undefined && { unit: data.unit }),
+        ...(data.staff !== undefined && { staff: data.staff }),
+        ...(data.status_karyawan !== undefined && { status_karyawan: data.status_karyawan }),
+        ...(data.is_active !== undefined && { is_active: Boolean(data.is_active) }),
+        ...roleUpdate,
+      },
+    });
+  }
+
+  async DeleteUser(idOrNip: string, actorId?: string) {
+    const existing = await prisma.tbm_user.findFirst({
+      where: { OR: [{ id: idOrNip }, { nip: idOrNip }], is_deleted: false },
+    });
+    if (!existing) throw new Error("Pengguna tidak ditemukan.");
+    if (actorId && existing.id === actorId) {
+      throw new Error("Anda tidak dapat menghapus atau menonaktifkan akun Anda sendiri.");
+    }
+
+    return await prisma.tbm_user.update({
+      where: { id: existing.id },
+      data: {
+        is_active: false,
+        is_deleted: true,
+      },
     });
   }
 

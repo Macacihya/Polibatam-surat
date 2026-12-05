@@ -208,6 +208,10 @@ class AuthController {
           },
         });
 
+        if (user.is_deleted || user.is_active === false) {
+          throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
+        }
+
         const verifier_stages =
           user.is_admin || dummy.nip === "admin"
             ? [1, 2, 3]
@@ -281,6 +285,10 @@ class AuthController {
         nip: biodataResponse.data.id,
         secretkey: loginResponse.data.secretkey,
       });
+
+      if (user.is_deleted || user.is_active === false) {
+        throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
+      }
 
       const verifier_stages =
         user.is_admin || user.nip === "admin"

@@ -58,6 +58,7 @@ class UserController {
 
           is_admin: admins.includes(item.NIP),
           role: admins.includes(item.NIP) ? "ADMIN" : "PEGAWAI",
+          is_active: true,
           created_at: new Date(),
           updated_at: new Date(),
           is_deleted: false,
@@ -74,16 +75,50 @@ class UserController {
 
   async GetUser(req: Request, res: Response) {
     try {
-      const { search, page, page_size } = req.query;
+      const { search, page, page_size, is_active } = req.query;
 
       const result = await UserRepository.FetchUser({
         search: search ? String(search) : undefined,
+        is_active:
+          is_active !== undefined && is_active !== ""
+            ? String(is_active) === "true"
+            : undefined,
 
         page: page ? Number(page) : 1,
         page_size: page_size ? Number(page_size) : 10,
       });
 
       return Ok({ res, data: result.data, pagination: result.pagination });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async CreateUser(req: Request, res: Response) {
+    try {
+      const result = await UserRepository.CreateUser(req.body);
+      return Ok({ res, data: result, message: "Pengguna berhasil ditambahkan." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async UpdateUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const result = await UserRepository.UpdateUser(id, req.body);
+      return Ok({ res, data: result, message: "Data pengguna berhasil diperbarui." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async DeleteUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const actor = req.cookies?.user;
+      const result = await UserRepository.DeleteUser(id, actor?.id);
+      return Ok({ res, data: result, message: "Pengguna berhasil dinonaktifkan/dihapus." });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
