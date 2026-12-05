@@ -153,8 +153,12 @@ class SubmissionController {
       if (!isAdminOrTu && existing.creator_id !== user?.id) {
         throw new Error("Anda tidak memiliki izin untuk mengubah pengajuan ini.");
       }
-      if (!["DRAFT", "REJECTED"].includes(existing.status) && !isAdminOrTu) {
-        throw new Error("Pengajuan yang sedang diproses atau sudah disetujui tidak dapat diubah.");
+      if (!["DRAFT", "REVISION"].includes(existing.status) && !isAdminOrTu) {
+        throw new Error(
+          existing.status === "REJECTED"
+            ? "Pengajuan yang sudah ditolak permanen tidak dapat diubah."
+            : "Pengajuan yang sedang diproses atau sudah disetujui tidak dapat diubah."
+        );
       }
 
       if (req.body.editor_content) {
@@ -245,7 +249,7 @@ class SubmissionController {
         throw new Error("Anda tidak memiliki izin untuk menghapus pengajuan ini.");
       }
 
-      if (!["DRAFT", "POSTED", "REJECTED"].includes(submission.status) && !user?.is_admin) {
+      if (!["DRAFT", "POSTED", "REVISION", "REJECTED"].includes(submission.status) && !user?.is_admin) {
         throw new Error("Pengajuan yang sudah disetujui atau diterbitkan tidak dapat dihapus.");
       }
 
@@ -296,6 +300,8 @@ class SubmissionController {
         message:
           action === "APPROVE"
             ? "Persetujuan verifikasi berhasil disimpan."
+            : action === "REVISION"
+            ? "Permintaan revisi berhasil dikirim ke pengusul."
             : "Penolakan verifikasi berhasil disimpan.",
       });
     } catch (error) {

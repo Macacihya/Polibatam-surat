@@ -83,6 +83,29 @@ class VerificationController {
     }
   }
 
+  async RequestRevision(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { remarks } = req.body;
+      const user = req.cookies.user;
+
+      if (!remarks || String(remarks).trim() === "") {
+        throw new Error("Catatan revisi wajib diisi.");
+      }
+
+      await submissionRepository.VerifySubmission({
+        submission_id: id,
+        action: "REVISION",
+        remarks,
+        user,
+      });
+
+      return Ok({ res, message: "Permintaan revisi berhasil dikirim." });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
   async Reject(req: Request, res: Response) {
     try {
       const { id } = req.params;

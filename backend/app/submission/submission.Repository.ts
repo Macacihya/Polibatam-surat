@@ -172,9 +172,10 @@ class SubmissionRepository {
       ],
     });
 
-    const [draft, posted, approved, published, rejected] = await Promise.all([
+    const [draft, posted, revision, approved, published, rejected] = await Promise.all([
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.DRAFT) }),
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.POSTED) }),
+      tx.tbl_submission.count({ where: withStatus(SubmissionStatus.REVISION) }),
       tx.tbl_submission.count({ where: withStatus(SubmissionStatus.APPROVED) }),
       tx.tbl_submission.count({
         where: withStatus(SubmissionStatus.PUBLISHED),
@@ -185,6 +186,7 @@ class SubmissionRepository {
     return {
       DRAFT: draft,
       POSTED: posted,
+      REVISION: revision,
       APPROVED: approved,
       PUBLISHED: published,
       REJECTED: rejected,
@@ -436,7 +438,15 @@ class SubmissionRepository {
       });
 
       if (
-        existingSubmission?.status == SubmissionStatus.REJECTED &&
+        existingSubmission?.status === SubmissionStatus.REJECTED &&
+        !modifier.is_admin
+      ) {
+        throw new Error("Pengajuan yang sudah ditolak permanen tidak dapat diubah atau diajukan ulang.");
+      }
+
+      if (
+        (existingSubmission?.status == SubmissionStatus.REVISION ||
+          existingSubmission?.status == SubmissionStatus.REJECTED) &&
         payload.status == SubmissionStatus.POSTED
       ) {
         // Reset verifications to PENDING and restart at stage 1
@@ -469,6 +479,11 @@ class SubmissionRepository {
             },
           });
         }
+      } else if (existingSubmission?.status == SubmissionStatus.REVISION) {
+        await tx.tbl_submission.update({
+          where: { id: submission.id },
+          data: { status: SubmissionStatus.REVISION },
+        });
       } else if (existingSubmission?.status == SubmissionStatus.REJECTED) {
         await tx.tbl_submission.update({
           where: { id: submission.id },
@@ -831,7 +846,7 @@ class SubmissionRepository {
     user,
   }: {
     submission_id: string;
-    action: "APPROVE" | "REJECT";
+    action: "APPROVE" | "REVISION" | "REJECT";
     remarks?: string;
     user: tbm_user;
   }) {
@@ -874,6 +889,45 @@ class SubmissionRepository {
         throw new Error(
           "Anda tidak memiliki hak akses untuk memverifikasi tahap ini."
         );
+      }
+
+      if (action === "REVISION") {
+        await tx.tbl_submission_verification.update({
+          where: { id: currentVerification.id },
+          data: {
+            status: "REVISION",
+            remarks: remarks || "",
+            acted_at: new Date(),
+          },
+        });
+
+        const updated = await tx.tbl_submission.update({
+          where: { id: submission_id },
+          data: { status: SubmissionStatus.REVISION },
+        });
+
+        await tx.tbl_submission_log.create({
+          data: {
+            creator_id: user.id,
+            submission_id,
+            status: SubmissionStatus.REVISION,
+            remarks: `Diminta revisi pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`} oleh ${user.nama}`,
+            reject_remarks: remarks,
+          },
+        });
+
+        if (submission.creator_id) {
+          await tx.tbl_notification.create({
+            data: {
+              user_id: submission.creator_id,
+              title: "Pengajuan SK Perlu Revisi",
+              message: `Pengajuan "${submission.title}" perlu diperbaiki pada ${currentVerification.stage_name || `Tahap ${submission.current_stage}`}. Catatan: ${remarks}`,
+              link: `/submission/${submission.id}`,
+            },
+          });
+        }
+
+        return updated;
       }
 
       if (action === "REJECT") {

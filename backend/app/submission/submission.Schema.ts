@@ -3,6 +3,7 @@ import { z } from "zod";
 export const SubmissionStatus = {
   DRAFT: "DRAFT",
   POSTED: "POSTED",
+  REVISION: "REVISION",
   APPROVED: "APPROVED",
   PUBLISHED: "PUBLISHED",
   REJECTED: "REJECTED",
@@ -105,17 +106,20 @@ export const AssignVerifiersSchema = z.object({
 export type AssignVerifiersSchema = z.infer<typeof AssignVerifiersSchema>;
 
 export const VerifySubmissionSchema = z.object({
-  action: z.enum(["APPROVE", "REJECT"]),
+  action: z.enum(["APPROVE", "REVISION", "REJECT"]),
   remarks: z.string().optional(),
 }).refine(
   (data) => {
-    if (data.action === "REJECT" && (!data.remarks || data.remarks.trim() === "")) {
+    if (
+      (data.action === "REJECT" || data.action === "REVISION") &&
+      (!data.remarks || data.remarks.trim() === "")
+    ) {
       return false;
     }
     return true;
   },
   {
-    message: "Alasan penolakan wajib diisi jika menolak.",
+    message: "Catatan revisi atau alasan penolakan wajib diisi.",
     path: ["remarks"],
   }
 );

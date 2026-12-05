@@ -257,8 +257,15 @@ class VerificationRepository {
 
       if (v?.status === "APPROVED") {
         state = "DONE";
+      } else if (v?.status === "REVISION") {
+        state = "REVISION";
       } else if (v?.status === "REJECTED") {
         state = "REJECTED";
+      } else if (
+        submission.status === SubmissionStatus.REVISION &&
+        submission.current_stage === sc.stage
+      ) {
+        state = "REVISION";
       } else if (
         submission.status === SubmissionStatus.REJECTED &&
         submission.current_stage === sc.stage
@@ -278,7 +285,7 @@ class VerificationRepository {
         state = "CURRENT";
       }
 
-      const acted = state === "DONE" || state === "REJECTED";
+      const acted = state === "DONE" || state === "REVISION" || state === "REJECTED";
 
       return {
         stage: sc.stage,
@@ -287,7 +294,7 @@ class VerificationRepository {
         verifiers: v?.verifier ? [v.verifier] : [],
         acted_by: acted ? v?.verifier : null,
         acted_at: acted ? v?.acted_at || v?.updated_at : null,
-        remarks: state === "REJECTED" ? v?.remarks : null,
+        remarks: state === "REJECTED" || state === "REVISION" ? v?.remarks : null,
       };
     });
 
