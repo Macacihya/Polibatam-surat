@@ -212,9 +212,12 @@ model tbl_submission {
   modifier_id String?
   modifier    tbm_user? @relation("tbl_submission_modifier", fields: [modifier_id], references: [id])
 
-  created_at DateTime @default(now())
-  updated_at DateTime @default(now())
-  is_deleted Boolean  @default(false)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now())
+  drafted_at   DateTime?
+  submitted_at DateTime?
+  published_at DateTime?
+  is_deleted   Boolean   @default(false)
 
   current_stage Int     @default(1)
   total_stages  Int     @default(3)

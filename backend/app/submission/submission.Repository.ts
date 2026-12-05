@@ -260,9 +260,14 @@ class SubmissionRepository {
             ]
           : [];
 
+      const now = new Date();
       const submission = await tx.tbl_submission.create({
         data: {
           ...payload,
+          drafted_at:
+            payload.status === SubmissionStatus.DRAFT ? now : null,
+          submitted_at:
+            payload.status === SubmissionStatus.POSTED ? now : null,
           is_attachment: normalizedAttachments.length > 0 || payload.is_attachment,
           filepath_attachment:
             normalizedAttachments[0]?.filepath || payload.filepath_attachment || "",
@@ -407,10 +412,16 @@ class SubmissionRepository {
         orderBy: { created_at: "asc" },
       });
 
+      const now = new Date();
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         data: {
           ...payload,
+          ...(payload.status === SubmissionStatus.DRAFT &&
+            !existingSubmission?.drafted_at && { drafted_at: now }),
+          ...(payload.status === SubmissionStatus.POSTED && {
+            submitted_at: now,
+          }),
           is_attachment:
             activeAttachments.length > 0 ||
             (!Array.isArray(keep_attachment_ids) && Boolean(payload.is_attachment)),
@@ -567,7 +578,11 @@ class SubmissionRepository {
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         include: { creator: true },
-        data: { status },
+        data: {
+          status,
+          ...(status === SubmissionStatus.POSTED && { submitted_at: new Date() }),
+          ...(status === SubmissionStatus.PUBLISHED && { published_at: new Date() }),
+        },
       });
 
       if (status === SubmissionStatus.POSTED) {
@@ -775,6 +790,7 @@ class SubmissionRepository {
           total_stages: verifiers.length,
           current_stage: 1,
           status: SubmissionStatus.POSTED,
+          submitted_at: new Date(),
         },
       });
 
@@ -1078,6 +1094,7 @@ class SubmissionRepository {
         data: {
           filepath: data.filepath,
           status: SubmissionStatus.PUBLISHED,
+          published_at: new Date(),
         },
       });
 
