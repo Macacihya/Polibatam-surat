@@ -164,7 +164,7 @@ const handleRemove = async (stage, verifier) => {
 
 onMounted(() => {
   // Halaman ini khusus admin
-  if (!isAdmin()) return router.replace('/')
+  if (!isAdmin()) return router.replace('/403')
   store.dispatch('verification/GetStages')
 })
 </script>

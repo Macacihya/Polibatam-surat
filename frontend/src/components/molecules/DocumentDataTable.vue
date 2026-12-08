@@ -55,7 +55,7 @@
       <VCardText>
         <div class="d-flex align-center justify-end flex-wrap gap-4">
           <VBtn
-            v-if="isAdmin()"
+            v-if="hasRole('ADMIN', 'STAFF_TU')"
             @click="handleModalForm(true)"
           >
             <VIcon
@@ -169,13 +169,13 @@ const computedMoreList = computed(() => {
       title: 'Edit',
       prependIcon: 'tabler-pencil',
       onClick: () => handleEdit(item.id),
-      hidden: !isAdmin(),
+      hidden: !hasRole('ADMIN', 'STAFF_TU'),
     },
     {
       title: 'Delete Document',
       prependIcon: 'tabler-trash',
       onClick: () => handleDelete(item.id),
-      hidden: !isAdmin(),
+      hidden: !hasRole('ADMIN', 'STAFF_TU'),
     },
   ].filter(item => {
     if(item.hidden) return !item.hidden

@@ -17,7 +17,7 @@
               @update:model-value="() => refetch()"
             />
           </div>
-          <div>
+          <div v-if="isAdmin()">
             <VBtn
               color="primary"
               :loading="is_generate"

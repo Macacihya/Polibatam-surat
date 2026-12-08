@@ -132,7 +132,7 @@ const onDelete = async id => {
 
 }
 
-const is_admin = computed(() => store.state.app.user.is_admin)
+const is_admin = computed(() => isAdmin())
 const loading = computed(() => store.state.regulation.loading.reports)
 const reports = computed(() => store.state.regulation.reports)
 

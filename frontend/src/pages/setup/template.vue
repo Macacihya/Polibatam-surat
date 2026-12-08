@@ -41,6 +41,7 @@
           </div>
 
           <VBtn
+            v-if="isAdmin()"
             color="primary"
             prepend-icon="tabler-plus"
             @click="openCreateDialog"
@@ -135,6 +136,7 @@
           <template #item.is_active="{ item }">
             <VSwitch
               :model-value="item.is_active"
+              :disabled="!isAdmin()"
               color="success"
               density="compact"
               hide-details
@@ -144,7 +146,10 @@
 
           <!-- Aksi -->
           <template #item.actions="{ item }">
-            <div class="d-flex align-center gap-1">
+            <div
+              v-if="isAdmin()"
+              class="d-flex align-center gap-1"
+            >
               <IconBtn
                 size="small"
                 color="primary"
@@ -420,6 +425,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 
 const store = useStore()
+const router = useRouter()
 
 const search = ref('')
 const selectedType = ref('Semua')
@@ -449,6 +455,7 @@ const onFilterChange = () => {
 }
 
 onMounted(() => {
+  if (!isAdmin()) return router.replace('/403')
   refetch()
 })
 

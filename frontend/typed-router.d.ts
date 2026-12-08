@@ -41,6 +41,7 @@ declare module 'vue-router/auto/routes' {
   export interface RouteNamedMap {
     'root': RouteRecordInfo<'root', '/', Record<never, never>, Record<never, never>>,
     '$error': RouteRecordInfo<'$error', '/:error(.*)', { error: ParamValue<true> }, { error: ParamValue<false> }>,
+    '403': RouteRecordInfo<'403', '/403', Record<never, never>, Record<never, never>>,
     'document-id': RouteRecordInfo<'document-id', '/document/:id', { id: ParamValue<true> }, { id: ParamValue<false> }>,
     'login': RouteRecordInfo<'login', '/login', Record<never, never>, Record<never, never>>,
     'regulation': RouteRecordInfo<'regulation', '/regulation', Record<never, never>, Record<never, never>>,

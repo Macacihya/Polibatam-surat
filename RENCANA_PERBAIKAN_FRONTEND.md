@@ -11,21 +11,21 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-02 — Hak Akses Berbasis Role (`Parsial`)
 - **Kondisi saat ini:** `utils/utils.js` dan navigasi (`navigation/vertical/index.js`, `navigation/horizontal/index.js`) hanya mengecek boolean `is_admin` dan `verifier_stages`.
 - **Perbaikan:**
-  - [ ] Tambah helper `getUserRole()`, `hasRole(...roles)`, `isStaffTU()`, `isPimpinan()` di `frontend/src/utils/utils.js`.
-  - [ ] Perbarui guard tampilan menu di `navigation/vertical/index.js` dan `navigation/horizontal/index.js` serta guard tombol aksi di halaman `submission`, `verification`, `document`, dan `setup/*`.
-  - [ ] Tambah route guard di router (`frontend/src/plugins/1.router/`) agar halaman khusus Admin (seperti `setup-template`, `setup-verification`, `setup-numbering`, `setup-backup`) mengarahkan ke `/403` atau `/` jika diakses user tidak berwenang.
+  - [x] Tambah helper `getUserRole()`, `hasRole(...roles)`, `isStaffTU()`, `isPimpinan()` di `frontend/src/utils/utils.js`.
+  - [x] Perbarui guard tampilan menu di `navigation/vertical/index.js` dan `navigation/horizontal/index.js` serta guard tombol aksi di halaman `submission`, `verification`, `document`, dan `setup/*`.
+  - [x] Tambah route guard di router (`frontend/src/plugins/1.router/`) agar halaman khusus Admin (seperti `setup-template`, `setup-verification`, `setup-numbering`, `setup-backup`) mengarahkan ke `/403` atau `/` jika diakses user tidak berwenang.
 
 ### FR-03 — Admin Mengelola Data Pengguna (`Parsial`)
 - **Kondisi saat ini:** `frontend/src/pages/setup/user.vue` hanya memiliki pencarian, tombol `Generate Pegawai`, modal detail, dan toggle `is_admin`.
 - **Perbaikan:**
-  - [ ] Tambah tombol **Tambah Pegawai** & aksi **Edit** / **Nonaktifkan (Hapus)** di `pages/setup/user.vue` (khusus Admin).
-  - [ ] Buat modal form tambah/edit user (`views/user/user-form-modal.vue`) dan action store di `stores/modules/user.js` (`CreateUser`, `UpdateUser`, `DeleteUser`).
+  - [x] Tambah tombol **Tambah Pegawai** & aksi **Edit** / **Nonaktifkan (Hapus)** di `pages/setup/user.vue` (khusus Admin).
+  - [x] Buat modal form tambah/edit user (`views/user/user-form-modal.vue`) dan action store di `stores/modules/user.js` (`CreateUser`, `UpdateUser`, `DeleteUser`).
 
 ### FR-04 — Admin Menetapkan & Mengubah Role Pengguna (`Parsial`)
 - **Kondisi saat ini:** Di `pages/setup/user.vue`, kolom Role hanya menampilkan chip `Admin` / `Pegawai` dengan aksi toggle.
 - **Perbaikan:**
-  - [ ] Ganti aksi toggle `Admin`/`Pegawai` di `pages/setup/user.vue` menjadi dialog/select **Ubah Role** (`ADMIN`, `STAFF_TU`, `VERIFIKATOR`, `PIMPINAN`, `PEGAWAI`) dan tampilkan badge warna per role.
-  - [ ] Perbarui `stores/modules/user.js` (`ToggleRole` → `UpdateRole`) agar mengirim `role` ke backend.
+  - [x] Ganti aksi toggle `Admin`/`Pegawai` di `pages/setup/user.vue` menjadi dialog/select **Ubah Role** (`ADMIN`, `STAFF_TU`, `VERIFIKATOR`, `PIMPINAN`, `PEGAWAI`) dan tampilkan badge warna per role.
+  - [x] Perbarui `stores/modules/user.js` (`ToggleRole` → `UpdateRole`) agar mengirim `role` ke backend.
 
 ### FR-05 — Admin Mengelola Master Jenis Naskah Dinas & Template (`Parsial`)
 - **Kondisi saat ini:** `pages/setup/template.vue` sudah ada, tetapi pilihan jenis surat di `template.vue:36` dan `submission/form.vue:137` masih hardcoded.

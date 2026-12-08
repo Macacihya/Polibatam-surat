@@ -1,16 +1,8 @@
-import { getVerifierStages } from '@/utils/utils'
-
-const currentUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem('App-User'))
-  } catch (error) {
-    return null
-  }
-}
+import { isAdmin, isVerifier } from '@/utils/utils'
 
 export const getNavItems = () => {
-  const admin = !!currentUser()?.is_admin
-  const verifier = getVerifierStages().length > 0
+  const admin = isAdmin()
+  const verifier = isVerifier()
 
   return [
     { title: 'Home', icon: { icon: 'tabler-smart-home' }, to: { name: 'root' } },
