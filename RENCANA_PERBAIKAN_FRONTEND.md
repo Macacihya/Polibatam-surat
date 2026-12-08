@@ -85,7 +85,7 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-25, FR-27, FR-28, FR-29 — Finalisasi PDF, Profil & Link TTE, Barcode & Unduh PDF (`Parsial / Belum`)
 - **Kondisi saat ini:** Belum ada halaman profil pengguna untuk menyimpan link TTE masing-masing; `pages/submission/form-publish.vue` masih mengizinkan upload manual DOCX/PDF tanpa pratinjau barcode dan tanpa generasi PDF otomatis; `pages/document/[id]/index.vue` mengunduh file mentah `report.filepath`.
 - **Perbaikan:**
-  - [ ] (**FR-27 — Halaman Profil & Link TTE**) Buat halaman baru `frontend/src/pages/profile.vue` (tautkan di menu profil navbar / sidebar) agar setiap pengguna dapat melihat profilnya dan menginput/mengunggah **link TTE masing-masing** (`tte_link`), beserta action store `GetProfile` & `UpdateProfile`.
+  - [x] (**FR-27 — Halaman Profil & Link TTE**) Buat halaman baru `frontend/src/pages/profile.vue` (tautkan di menu profil navbar / sidebar) agar setiap pengguna dapat melihat profilnya dan menginput/mengunggah **link TTE masing-masing** (`tte_link`), beserta action store `GetProfile` & `UpdateProfile`.
   - [ ] (**FR-25, FR-27, FR-28**) Di `pages/submission/form-publish.vue`: tampilkan info/pratinjau penandatangan, status/link TTE profil, dan QR/barcode (memuat nama, NIK/NIP, judul dokumen, dan link TTE) yang akan disematkan saat finalisasi menjadi PDF resmi.
   - [ ] (**FR-29**) Di `pages/document/[id]/index.vue` dan `DocumentDataTable.vue` (`AppDownloadButton.vue`): arahkan tombol unduh ke endpoint download PDF resmi (`/document/:id/download`) dengan label jelas **Unduh PDF Resmi**, serta tampilkan informasi validasi barcode & link TTE di detail dokumen.
 
@@ -108,7 +108,7 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-34 — Backup & Pemulihan Data serta Dokumen (`Belum`)
 - **Kondisi saat ini:** Belum ada antarmuka backup/restore di frontend.
 - **Perbaikan:**
-  - [ ] Tambah halaman `pages/setup/backup.vue` (khusus Admin, tampil di menu Setup) berisi tombol **Unduh Backup (.zip)** (`POST /backup/export`) dan form **Pulihkan Backup** (`POST /backup/restore`) dengan konfirmasi `SweetAlert2`.
+  - [x] Tambah halaman `pages/setup/backup.vue` (khusus Admin, tampil di menu Setup) berisi tombol **Unduh Backup (.zip)** (`POST /backup/export`) dan form **Pulihkan Backup** (`POST /backup/restore`) dengan konfirmasi `SweetAlert2`.
 
 ### FR-35 — Mendukung Berbagai Jenis Naskah Dinas Resmi (`Parsial`)
 - **Kondisi saat ini:** Di `navigation/vertical/index.js` hanya ada menu `Surat Keputusan`; di `pages/submission/form.vue:137` pilihan `Jenis Surat*` hanya `['SK Honor', 'SK Non-Honor', 'Perdir']` (tidak ada `Surat Tugas` dan belum dinamis).
