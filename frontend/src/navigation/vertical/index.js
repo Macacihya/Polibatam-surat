@@ -25,6 +25,12 @@ export const getNavItems = () => {
     }] : []),
 
     {
+      title: 'Profil & Link TTE',
+      icon: { icon: 'tabler-user-circle' },
+      to: { name: 'profile' },
+    },
+
+    {
       title: 'Setup',
       icon: { icon: 'tabler-settings' },
       to: { name: '' },
@@ -35,6 +41,7 @@ export const getNavItems = () => {
         ...(admin ? [
           { title: 'Alur Verifikasi', to: 'setup-verification' },
           { title: 'Template Surat', to: 'setup-template' },
+          { title: 'Backup & Restore', to: 'setup-backup' },
         ] : []),
       ],
     },
