@@ -367,6 +367,15 @@
     "IS_VERIFICATION_MOCK": true,
     "getVerifierStages": true,
     "isVerifier": true,
-    "getCurrentUser": true
+    "getCurrentUser": true,
+    "USER_ROLE": true,
+    "USER_ROLES": true,
+    "USER_ROLE_META": true,
+    "USER_ROLE_OPTIONS": true,
+    "getRoleMeta": true,
+    "getUserRole": true,
+    "hasRole": true,
+    "isPimpinan": true,
+    "isStaffTU": true
   }
 }
