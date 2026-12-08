@@ -71,6 +71,20 @@
                   :rules="[requiredValidator]"
                 />
               </VCol>
+
+              <VCol
+                v-if="documentType === 'ALL'"
+                cols="12"
+                md="6"
+              >
+                <AppSelect
+                  v-model="type"
+                  label="Jenis Naskah Dinas*"
+                  :items="documentTypeOptions"
+                  placeholder="Pilih jenis naskah dinas"
+                  :rules="[requiredValidator]"
+                />
+              </VCol>
             </VRow>
           </VCardText>
 
@@ -173,13 +187,15 @@ const handleSubmit = async e => {
     if(is_update.value){ 
       store.dispatch('document/Update', {
         id: is_update.value,
-        type: props.documentType,
+        type: props.documentType === 'ALL' ? type.value : props.documentType,
+        listType: props.documentType,
       }).then(res => {
         if(res) handleClose()
       })
     }else{
       store.dispatch('document/Create', {
-        type: props.documentType,
+        type: props.documentType === 'ALL' ? type.value : props.documentType,
+        listType: props.documentType,
       }).then(res => {
         if(res) handleClose()
       })
@@ -189,6 +205,30 @@ const handleSubmit = async e => {
 
 const loading = computed(() => store.state.document.loading.form)
 const is_update = computed(() => store.state.document.is_update)
+
+const type = computed({
+  get: () => store.state.document.form.type,
+  set: value => store.commit('document/SET_FORM', {
+    key: 'type',
+    value,
+  }),
+})
+
+const documentTypeOptions = computed(() => {
+  const active = (store.state.documentType?.activeItems || [])
+    .map(item => item.name)
+    .filter(Boolean)
+
+  const base = active.length > 0
+    ? active
+    : ['Surat Keputusan', 'Surat Tugas', 'SK Honor', 'SK Non-Honor', 'Perdir']
+
+  if (type.value && !base.includes(type.value)) {
+    return [...base, type.value]
+  }
+
+  return base
+})
 
 const date = computed({
   get: () => store.state.document.form.date,

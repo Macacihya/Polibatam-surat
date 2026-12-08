@@ -1,8 +1,8 @@
 <template>
   <div>
     <VCard
-      :title="DOCUMENT_TYPE[documentType]"
-      :subtitle="`List ${DOCUMENT_TYPE[documentType]} Politeknik Negeri Batam`"
+      :title="DOCUMENT_TYPE[documentType] || 'Arsip Naskah Dinas'"
+      :subtitle="`List ${DOCUMENT_TYPE[documentType] || 'Naskah Dinas'} Politeknik Negeri Batam`"
     >
       <template #prepend>
         <VAvatar
@@ -21,6 +21,21 @@
 
       <VCardText>
         <div class="d-flex align-center justify-end flex-wrap gap-4">
+          <div
+            v-if="documentType === 'ALL'"
+            style="inline-size: 16rem;"
+          >
+            <AppSelect
+              v-model="selectedDocType"
+              density="compact"
+              placeholder="Semua Jenis Naskah"
+              :items="docTypeFilterOptions"
+              item-title="title"
+              item-value="value"
+              clearable
+              @update:model-value="onTypeFilterChange"
+            />
+          </div>
           <div>
             <AppDateRangePicker
               v-model="range"
@@ -138,6 +153,7 @@ const props = defineProps({
 })
 
 const DOCUMENT_TYPE = {
+  ALL: "Arsip Naskah Dinas",
   SURAT_KEPUTUSAN: "Surat Keputusan",
   SURAT_TUGAS: "Surat Tugas",
 }
@@ -146,16 +162,28 @@ const router = useRouter()
 const store = useVuex()
 
 const range = ref('')
+const selectedDocType = ref('ALL')
 const modalDetail = ref(false)
 const modalForm = ref(false)
 
-const headers = ref([
+const docTypeFilterOptions = computed(() => {
+  const active = (store.state.documentType?.activeItems || [])
+    .map(item => ({ title: item.name, value: item.name }))
+
+  return [
+    { title: 'Semua Jenis Naskah', value: 'ALL' },
+    ...active,
+  ]
+})
+
+const headers = computed(() => [
   { sortable: false, title: "No", key: "code" },
+  ...(props.documentType === 'ALL' ? [{ sortable: false, title: "Jenis", key: "type" }] : []),
   { sortable: false, title: "Name", key: "name" },
   { sortable: false, title: "Tanggal", key: "date", value: item => formatDate(item.date) },
   { sortable: false, title: "Dokumen", key: "filepath" },
   { sortable: false, title: "Dibuat Pada", key: "created_at", value: item => formatCalendar(item.created_at) },
-  { sortable: false, title: "Aksi", key: "actions", align: "end", sortable: false },
+  { sortable: false, title: "Aksi", key: "actions", align: "end" },
 ])
 
 const computedMoreList = computed(() => {
@@ -187,10 +215,12 @@ const computedMoreList = computed(() => {
 const handleDetail = id => router.push(`/document/${id}`)
 
 const handleModalForm = value => {
-  if(value) store.commit('document/SET_FORM', {
-    key: 'type',
-    value: props.documentType,
-  })
+  if (value && props.documentType !== 'ALL') {
+    store.commit('document/SET_FORM', {
+      key: 'type',
+      value: props.documentType,
+    })
+  }
   
   modalForm.value = value
 }
@@ -252,11 +282,23 @@ const table_options = computed({
 })
 
 const refetch = () => store.dispatch('document/GetReports', {
-  type: props.documentType,
+  type: props.documentType === 'ALL'
+    ? (selectedDocType.value && selectedDocType.value !== 'ALL' ? selectedDocType.value : 'ALL')
+    : props.documentType,
 
   start_date: range.value?.split(' to ')[0] || '',
   end_date: range.value?.split(' to ')[1] || '',
 })
 
-onMounted(() => refetch())
+const onTypeFilterChange = () => {
+  table_options.value = { page: 1 }
+  refetch()
+}
+
+onMounted(() => {
+  if (props.documentType === 'ALL') {
+    store.dispatch('documentType/FetchActiveDocumentTypes')
+  }
+  refetch()
+})
 </script>

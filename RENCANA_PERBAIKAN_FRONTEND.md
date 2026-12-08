@@ -30,14 +30,14 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-05 — Admin Mengelola Master Jenis Naskah Dinas & Template (`Parsial`)
 - **Kondisi saat ini:** `pages/setup/template.vue` sudah ada, tetapi pilihan jenis surat di `template.vue:36` dan `submission/form.vue:137` masih hardcoded.
 - **Perbaikan:**
-  - [ ] Buat tab atau halaman pengelolaan **Master Jenis Naskah Dinas** (bisa sebagai tab di `pages/setup/template.vue` agar ringkas) dengan CRUD ke `/document-types` dan store `stores/modules/document-type.js` (atau di `template.js`).
-  - [ ] Ganti daftar jenis surat hardcoded di `pages/setup/template.vue` dan `pages/submission/form.vue` dengan data aktif dari master jenis naskah dinas.
+  - [x] Buat tab atau halaman pengelolaan **Master Jenis Naskah Dinas** (bisa sebagai tab di `pages/setup/template.vue` agar ringkas) dengan CRUD ke `/document-types` dan store `stores/modules/document-type.js` (atau di `template.js`).
+  - [x] Ganti daftar jenis surat hardcoded di `pages/setup/template.vue` dan `pages/submission/form.vue` dengan data aktif dari master jenis naskah dinas.
 
 ### FR-06 — Admin Mengelola Unit Kerja & Group (`Parsial`)
 - **Kondisi saat ini:** `pages/setup/group/` sudah full CRUD, sedangkan `pages/setup/unit.vue` hanya punya tombol `Generate Unit` dan tabel daftar.
 - **Perbaikan:**
-  - [ ] Tambah tombol **Tambah Unit** dan kolom aksi (**Edit** / **Hapus**) di `pages/setup/unit.vue` (khusus Admin), lengkap dengan pilihan **Kepala Unit** (`leader_id` dari daftar pegawai).
-  - [ ] Tambah action store `CreateUnit`, `UpdateUnit`, `DeleteUnit` di `stores/modules/unit.js`.
+  - [x] Tambah tombol **Tambah Unit** dan kolom aksi (**Edit** / **Hapus**) di `pages/setup/unit.vue` (khusus Admin), lengkap dengan pilihan **Kepala Unit** (`leader_id` dari daftar pegawai).
+  - [x] Tambah action store `CreateUnit`, `UpdateUnit`, `DeleteUnit` di `stores/modules/unit.js`.
 
 ### FR-09 — Pegawai yang Di-Tag Dapat Melihat Pengajuan Terkait (`Parsial`)
 - **Kondisi saat ini:** Pengajuan yang di-tag ke pegawai/unit/group belum memiliki penanda/tab khusus di daftar pengajuan.
@@ -98,7 +98,7 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-30 — Admin Kelola Template Editable dengan Pembatasan Akses (`Parsial`)
 - **Kondisi saat ini:** Halaman `pages/setup/template.vue` sudah ada dan menunya hanya muncul jika `is_admin`, tetapi belum ada proteksi route level jika URL diakses langsung.
 - **Perbaikan:**
-  - [ ] Tambah meta/guard akses Admin pada route `/setup/template` (terhubung dengan perbaikan guard `FR-02`) dan pastikan error 403 dari backend tertangani rapi.
+  - [x] Tambah meta/guard akses Admin pada route `/setup/template` (terhubung dengan perbaikan guard `FR-02`) dan pastikan error 403 dari backend tertangani rapi.
 
 ### FR-31 — Riwayat Versi Dokumen Hasil Revisi (`Belum`)
 - **Kondisi saat ini:** Tidak ada tampilan daftar versi dokumen di detail pengajuan.
@@ -113,5 +113,5 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-35 — Mendukung Berbagai Jenis Naskah Dinas Resmi (`Parsial`)
 - **Kondisi saat ini:** Di `navigation/vertical/index.js` hanya ada menu `Surat Keputusan`; di `pages/submission/form.vue:137` pilihan `Jenis Surat*` hanya `['SK Honor', 'SK Non-Honor', 'Perdir']` (tidak ada `Surat Tugas` dan belum dinamis).
 - **Perbaikan:**
-  - [ ] Kembalikan & perluas akses menu naskah dinas di `navigation/vertical/index.js` & `navigation/horizontal/index.js` (tampilkan `Surat Keputusan`, `Surat Tugas`, atau halaman arsip **Naskah Dinas** dengan filter jenis dinamis).
-  - [ ] Muat dropdown `Jenis Surat*` di `pages/submission/form.vue` secara dinamis dari master jenis naskah dinas (`FR-05`), termasuk `Surat Tugas` & jenis resmi lainnya.
+  - [x] Kembalikan & perluas akses menu naskah dinas di `navigation/vertical/index.js` & `navigation/horizontal/index.js` (tampilkan `Surat Keputusan`, `Surat Tugas`, atau halaman arsip **Naskah Dinas** dengan filter jenis dinamis).
+  - [x] Muat dropdown `Jenis Surat*` di `pages/submission/form.vue` secara dinamis dari master jenis naskah dinas (`FR-05`), termasuk `Surat Tugas` & jenis resmi lainnya.

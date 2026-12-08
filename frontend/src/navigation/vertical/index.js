@@ -6,7 +6,16 @@ export const getNavItems = () => {
 
   return [
     { title: 'Home', icon: { icon: 'tabler-smart-home' }, to: { name: 'root' } },
-    { title: 'Surat Keputusan', icon: { icon: 'tabler-file-text' }, to: { name: 'surat-keputusan' } },
+    {
+      title: 'Naskah Dinas',
+      icon: { icon: 'tabler-folders' },
+      to: { name: '' },
+      children: [
+        { title: 'Semua Naskah', to: 'naskah-dinas' },
+        { title: 'Surat Keputusan', to: 'surat-keputusan' },
+        { title: 'Surat Tugas', to: 'surat-tugas' },
+      ],
+    },
     { title: 'Pengajuan Surat', icon: { icon: 'tabler-file-plus' }, to: { name: 'submission' } },
 
     ...(verifier ? [{

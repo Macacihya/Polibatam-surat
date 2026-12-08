@@ -1,182 +1,334 @@
 <template>
   <div>
-    <!-- Header Card -->
     <VCard
-      title="Master Template Surat"
-      subtitle="Kelola template dokumen SK (.docx) dan field isian dinamis untuk pengajuan surat"
+      title="Master Jenis Naskah Dinas & Template"
+      subtitle="Kelola jenis naskah dinas resmi serta template dokumen Word (.docx) untuk pengajuan surat"
       class="mb-6"
     >
-      <VCardText>
-        <VAlert
-          variant="tonal"
-          color="info"
-          icon="tabler-template"
-          class="mb-4"
-        >
-          Template yang berstatus <strong>Aktif</strong> akan otomatis muncul sebagai pilihan format baku saat pegawai atau dosen membuat Pengajuan SK baru. Sistem akan secara otomatis meng-generate borang Word resmi (.docx) sesuai isian field dinamis ketika verifikasi selesai.
-        </VAlert>
-
-        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
-          <div class="d-flex align-center gap-3 flex-wrap">
-            <div style="inline-size: 18rem;">
-              <AppTextField
-                v-model="search"
-                density="compact"
-                placeholder="Cari kode atau judul template..."
-                prepend-inner-icon="tabler-search"
-                clearable
-                @update:model-value="onFilterChange"
-              />
-            </div>
-            <div style="inline-size: 14rem;">
-              <AppSelect
-                v-model="selectedType"
-                density="compact"
-                placeholder="Semua Jenis Surat"
-                :items="['Semua', 'SK Non-Honor', 'SK Honor', 'Perdir', 'Surat Tugas']"
-                clearable
-                @update:model-value="onFilterChange"
-              />
-            </div>
-          </div>
-
-          <VBtn
-            v-if="isAdmin()"
-            color="primary"
-            prepend-icon="tabler-plus"
-            @click="openCreateDialog"
-          >
-            Tambah Template
-          </VBtn>
-        </div>
-      </VCardText>
+      <VTabs v-model="activeMainTab">
+        <VTab value="templates">
+          <VIcon
+            icon="tabler-template"
+            start
+          />
+          Master Template Surat
+        </VTab>
+        <VTab value="document-types">
+          <VIcon
+            icon="tabler-category"
+            start
+          />
+          Master Jenis Naskah Dinas
+        </VTab>
+      </VTabs>
 
       <VDivider />
 
-      <!-- Template Data Table -->
-      <VCardText class="px-0 pt-0">
-        <VDataTable
-          :headers="headers"
-          :items="templates"
-          :loading="loading"
-          class="text-no-wrap"
-        >
-          <!-- Kode -->
-          <template #item.code="{ item }">
-            <VChip
-              color="primary"
+      <VWindow v-model="activeMainTab">
+        <!-- TAB 1: MASTER TEMPLATE SURAT -->
+        <VWindowItem value="templates">
+          <VCardText>
+            <VAlert
               variant="tonal"
-              size="small"
-              class="font-weight-medium"
+              color="info"
+              icon="tabler-template"
+              class="mb-4"
             >
-              {{ item.code }}
-            </VChip>
-          </template>
+              Template yang berstatus <strong>Aktif</strong> akan otomatis muncul sebagai pilihan format baku saat pegawai atau dosen membuat Pengajuan SK baru. Sistem akan secara otomatis meng-generate borang Word resmi (.docx) sesuai isian field dinamis ketika verifikasi selesai.
+            </VAlert>
 
-          <!-- Judul & Tipe -->
-          <template #item.title="{ item }">
-            <div>
-              <div class="font-weight-medium text-body-1">
-                {{ item.title }}
+            <div class="d-flex align-center justify-space-between flex-wrap gap-4">
+              <div class="d-flex align-center gap-3 flex-wrap">
+                <div style="inline-size: 18rem;">
+                  <AppTextField
+                    v-model="search"
+                    density="compact"
+                    placeholder="Cari kode atau judul template..."
+                    prepend-inner-icon="tabler-search"
+                    clearable
+                    @update:model-value="onFilterChange"
+                  />
+                </div>
+                <div style="inline-size: 14rem;">
+                  <AppSelect
+                    v-model="selectedType"
+                    density="compact"
+                    placeholder="Semua Jenis Surat"
+                    :items="filterTypeItems"
+                    clearable
+                    @update:model-value="onFilterChange"
+                  />
+                </div>
               </div>
-              <div class="text-caption text-medium-emphasis">
-                {{ item.type }}
-              </div>
-            </div>
-          </template>
 
-          <!-- Schema Fields -->
-          <template #item.schema_fields="{ item }">
-            <div class="d-flex align-center gap-2">
-              <VChip
-                color="info"
-                variant="outlined"
-                size="small"
-              >
-                {{ (item.schema_fields || []).length }} Field Dinamis
-              </VChip>
               <VBtn
-                icon="tabler-info-circle"
-                variant="text"
-                size="x-small"
-                color="info"
-                @click="openPreviewDialog(item)"
+                v-if="isAdmin()"
+                color="primary"
+                prepend-icon="tabler-plus"
+                @click="openCreateDialog"
               >
-                <VTooltip activator="parent" location="top">
-                  Lihat Field Form
-                </VTooltip>
+                Tambah Template
               </VBtn>
             </div>
-          </template>
+          </VCardText>
 
-          <!-- Filepath -->
-          <template #item.filepath="{ item }">
-            <a
-              v-if="item.filepath"
-              :href="item.filepath"
-              target="_blank"
-              class="d-flex align-center text-primary text-caption font-weight-medium"
-            >
-              <VIcon
-                icon="tabler-file-text"
-                size="16"
-                class="me-1"
-              />
-              Unduh .docx
-            </a>
-            <span
-              v-else
-              class="text-caption text-disabled"
-            >
-              Tidak ada berkas
-            </span>
-          </template>
+          <VDivider />
 
-          <!-- Status Aktif Switch -->
-          <template #item.is_active="{ item }">
-            <VSwitch
-              :model-value="item.is_active"
-              :disabled="!isAdmin()"
-              color="success"
-              density="compact"
-              hide-details
-              @update:model-value="(val) => onToggleStatus(item.id, val)"
-            />
-          </template>
-
-          <!-- Aksi -->
-          <template #item.actions="{ item }">
-            <div
-              v-if="isAdmin()"
-              class="d-flex align-center gap-1"
+          <!-- Template Data Table -->
+          <VCardText class="px-0 pt-0">
+            <VDataTable
+              :headers="headers"
+              :items="templates"
+              :loading="loading"
+              class="text-no-wrap"
             >
-              <IconBtn
-                size="small"
+              <!-- Kode -->
+              <template #item.code="{ item }">
+                <VChip
+                  color="primary"
+                  variant="tonal"
+                  size="small"
+                  class="font-weight-medium"
+                >
+                  {{ item.code }}
+                </VChip>
+              </template>
+
+              <!-- Judul & Tipe -->
+              <template #item.title="{ item }">
+                <div>
+                  <div class="font-weight-medium text-body-1">
+                    {{ item.title }}
+                  </div>
+                  <div class="text-caption text-medium-emphasis">
+                    {{ item.type }}
+                  </div>
+                </div>
+              </template>
+
+              <!-- Schema Fields -->
+              <template #item.schema_fields="{ item }">
+                <div class="d-flex align-center gap-2">
+                  <VChip
+                    color="info"
+                    variant="outlined"
+                    size="small"
+                  >
+                    {{ (item.schema_fields || []).length }} Field Dinamis
+                  </VChip>
+                  <VBtn
+                    icon="tabler-info-circle"
+                    variant="text"
+                    size="x-small"
+                    color="info"
+                    @click="openPreviewDialog(item)"
+                  >
+                    <VTooltip
+                      activator="parent"
+                      location="top"
+                    >
+                      Lihat Field Form
+                    </VTooltip>
+                  </VBtn>
+                </div>
+              </template>
+
+              <!-- Filepath -->
+              <template #item.filepath="{ item }">
+                <a
+                  v-if="item.filepath"
+                  :href="item.filepath"
+                  target="_blank"
+                  class="d-flex align-center text-primary text-caption font-weight-medium"
+                >
+                  <VIcon
+                    icon="tabler-file-text"
+                    size="16"
+                    class="me-1"
+                  />
+                  Unduh .docx
+                </a>
+                <span
+                  v-else
+                  class="text-caption text-disabled"
+                >
+                  Tidak ada berkas
+                </span>
+              </template>
+
+              <!-- Status Aktif Switch -->
+              <template #item.is_active="{ item }">
+                <VSwitch
+                  :model-value="item.is_active"
+                  :disabled="!isAdmin()"
+                  color="success"
+                  density="compact"
+                  hide-details
+                  @update:model-value="(val) => onToggleStatus(item.id, val)"
+                />
+              </template>
+
+              <!-- Aksi -->
+              <template #item.actions="{ item }">
+                <div
+                  v-if="isAdmin()"
+                  class="d-flex align-center gap-1"
+                >
+                  <IconBtn
+                    size="small"
+                    color="primary"
+                    @click="openEditDialog(item)"
+                  >
+                    <VIcon icon="tabler-pencil" />
+                    <VTooltip
+                      activator="parent"
+                      location="top"
+                    >
+                      Edit Template
+                    </VTooltip>
+                  </IconBtn>
+
+                  <IconBtn
+                    size="small"
+                    color="error"
+                    @click="onDelete(item)"
+                  >
+                    <VIcon icon="tabler-trash" />
+                    <VTooltip
+                      activator="parent"
+                      location="top"
+                    >
+                      Hapus Template
+                    </VTooltip>
+                  </IconBtn>
+                </div>
+              </template>
+
+              <template #no-data>
+                <div class="text-center py-6 text-disabled">
+                  Belum ada template surat yang ditambahkan.
+                </div>
+              </template>
+            </VDataTable>
+          </VCardText>
+        </VWindowItem>
+
+        <!-- TAB 2: MASTER JENIS NASKAH DINAS (FR-05) -->
+        <VWindowItem value="document-types">
+          <VCardText>
+            <VAlert
+              variant="tonal"
+              color="primary"
+              icon="tabler-category"
+              class="mb-4"
+            >
+              Jenis naskah dinas yang berstatus <strong>Aktif</strong> akan otomatis tampil pada dropdown pilihan jenis surat di form pengajuan dan pengaturan template.
+            </VAlert>
+
+            <div class="d-flex align-center justify-space-between flex-wrap gap-4">
+              <div style="inline-size: 18rem;">
+                <AppTextField
+                  v-model="docTypeSearch"
+                  density="compact"
+                  placeholder="Cari kode atau nama jenis naskah..."
+                  prepend-inner-icon="tabler-search"
+                  clearable
+                  @update:model-value="refetchDocTypes"
+                />
+              </div>
+
+              <VBtn
+                v-if="isAdmin()"
                 color="primary"
-                @click="openEditDialog(item)"
+                prepend-icon="tabler-plus"
+                @click="openCreateDocTypeDialog"
               >
-                <VIcon icon="tabler-pencil" />
-                <VTooltip activator="parent" location="top">Edit Template</VTooltip>
-              </IconBtn>
-
-              <IconBtn
-                size="small"
-                color="error"
-                @click="onDelete(item)"
-              >
-                <VIcon icon="tabler-trash" />
-                <VTooltip activator="parent" location="top">Hapus Template</VTooltip>
-              </IconBtn>
+                Tambah Jenis Naskah
+              </VBtn>
             </div>
-          </template>
+          </VCardText>
 
-          <template #no-data>
-            <div class="text-center py-6 text-disabled">
-              Belum ada template surat yang ditambahkan.
-            </div>
-          </template>
-        </VDataTable>
-      </VCardText>
+          <VDivider />
+
+          <VCardText class="px-0 pt-0">
+            <VDataTable
+              :headers="docTypeHeaders"
+              :items="docTypes"
+              :loading="docTypeLoading"
+              class="text-no-wrap"
+            >
+              <template #item.code="{ item }">
+                <VChip
+                  color="primary"
+                  variant="tonal"
+                  size="small"
+                  class="font-weight-medium"
+                >
+                  {{ item.code }}
+                </VChip>
+              </template>
+
+              <template #item.description="{ item }">
+                <span class="text-body-2 text-medium-emphasis">
+                  {{ item.description || '-' }}
+                </span>
+              </template>
+
+              <template #item.is_active="{ item }">
+                <VSwitch
+                  :model-value="item.is_active"
+                  :disabled="!isAdmin() || docTypeActionLoading"
+                  color="success"
+                  density="compact"
+                  hide-details
+                  @update:model-value="val => onToggleDocTypeStatus(item, val)"
+                />
+              </template>
+
+              <template #item.actions="{ item }">
+                <div
+                  v-if="isAdmin()"
+                  class="d-flex justify-end align-center gap-1"
+                >
+                  <IconBtn
+                    size="small"
+                    color="primary"
+                    @click="openEditDocTypeDialog(item)"
+                  >
+                    <VIcon icon="tabler-pencil" />
+                    <VTooltip
+                      activator="parent"
+                      location="top"
+                    >
+                      Edit Jenis Naskah
+                    </VTooltip>
+                  </IconBtn>
+
+                  <IconBtn
+                    size="small"
+                    color="error"
+                    @click="onDeleteDocType(item)"
+                  >
+                    <VIcon icon="tabler-trash" />
+                    <VTooltip
+                      activator="parent"
+                      location="top"
+                    >
+                      Hapus Jenis Naskah
+                    </VTooltip>
+                  </IconBtn>
+                </div>
+              </template>
+
+              <template #no-data>
+                <div class="text-center py-6 text-disabled">
+                  Belum ada master jenis naskah dinas.
+                </div>
+              </template>
+            </VDataTable>
+          </VCardText>
+        </VWindowItem>
+      </VWindow>
     </VCard>
 
     <!-- Dialog: Tambah / Edit Template -->
@@ -213,7 +365,7 @@
                   v-model="formData.type"
                   label="Jenis Surat*"
                   placeholder="Pilih Jenis"
-                  :items="['SK Non-Honor', 'SK Honor', 'Perdir', 'Surat Tugas']"
+                  :items="formTypeItems"
                   :rules="[requiredValidator]"
                 />
               </VCol>
@@ -417,16 +569,104 @@
         </VCardActions>
       </VCard>
     </VDialog>
+
+    <!-- Dialog: Tambah / Edit Master Jenis Naskah Dinas (FR-05) -->
+    <VDialog
+      v-model="docTypeDialog"
+      max-width="540"
+      persistent
+    >
+      <DialogCloseBtn @click="docTypeDialog = false" />
+
+      <VCard :loading="docTypeActionLoading">
+        <VCardTitle class="pt-5 px-6">
+          {{ isDocTypeEdit ? 'Edit Jenis Naskah Dinas' : 'Tambah Jenis Naskah Dinas' }}
+        </VCardTitle>
+
+        <VDivider />
+
+        <VCardText>
+          <VForm
+            ref="refDocTypeForm"
+            validate-on="submit lazy"
+            @submit.prevent="saveDocType"
+          >
+            <VRow>
+              <VCol cols="12">
+                <AppTextField
+                  v-model="docTypeForm.code"
+                  label="Kode Jenis*"
+                  placeholder="Contoh: SURAT_TUGAS"
+                  hint="Otomatis diformat huruf kapital dan garis bawah"
+                  persistent-hint
+                  :rules="[requiredValidator]"
+                />
+              </VCol>
+              <VCol cols="12">
+                <AppTextField
+                  v-model="docTypeForm.name"
+                  label="Nama Jenis Naskah*"
+                  placeholder="Contoh: Surat Tugas"
+                  :rules="[requiredValidator]"
+                />
+              </VCol>
+              <VCol cols="12">
+                <AppTextarea
+                  v-model="docTypeForm.description"
+                  label="Deskripsi"
+                  placeholder="Keterangan singkat jenis naskah dinas..."
+                  rows="2"
+                />
+              </VCol>
+              <VCol cols="12">
+                <VSwitch
+                  v-model="docTypeForm.is_active"
+                  color="success"
+                  label="Status Aktif"
+                  hide-details
+                />
+              </VCol>
+            </VRow>
+
+            <div class="d-flex justify-end gap-2 mt-6">
+              <VBtn
+                variant="tonal"
+                color="secondary"
+                :disabled="docTypeActionLoading"
+                @click="docTypeDialog = false"
+              >
+                Batal
+              </VBtn>
+              <VBtn
+                type="submit"
+                color="primary"
+                :loading="docTypeActionLoading"
+              >
+                {{ isDocTypeEdit ? 'Simpan Perubahan' : 'Tambah Jenis' }}
+              </VBtn>
+            </div>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VDialog>
   </div>
 </template>
 
 <script setup>
+import Swal from 'sweetalert2'
 import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
+
+definePage({
+  meta: {
+    roles: ['ADMIN'],
+  },
+})
 
 const store = useStore()
 const router = useRouter()
 
+const activeMainTab = ref('templates')
 const search = ref('')
 const selectedType = ref('Semua')
 
@@ -443,6 +683,38 @@ const loading = computed(() => store.state.template?.loading?.templates || false
 const actionLoading = computed(() => store.state.template?.loading?.action || false)
 const templates = computed(() => store.state.template?.templates || [])
 
+// Master Jenis Naskah Dinas (FR-05)
+const docTypeSearch = ref('')
+const docTypes = computed(() => store.state.documentType?.items || [])
+const activeDocTypes = computed(() => store.state.documentType?.activeItems || [])
+const docTypeLoading = computed(() => store.state.documentType?.loading?.items || false)
+const docTypeActionLoading = computed(() => store.state.documentType?.loading?.action || false)
+
+const activeTypeNames = computed(() => {
+  const names = (activeDocTypes.value || []).map(item => item.name).filter(Boolean)
+
+  return names.length > 0 ? names : ['SK Non-Honor', 'SK Honor', 'Perdir', 'Surat Tugas']
+})
+
+const filterTypeItems = computed(() => ['Semua', ...activeTypeNames.value])
+
+const formTypeItems = computed(() => {
+  const list = [...activeTypeNames.value]
+  if (formData.value.type && !list.includes(formData.value.type)) {
+    list.push(formData.value.type)
+  }
+
+  return list
+})
+
+const docTypeHeaders = [
+  { title: 'Kode', key: 'code', sortable: true },
+  { title: 'Nama Jenis Naskah', key: 'name', sortable: true },
+  { title: 'Deskripsi', key: 'description', sortable: false },
+  { title: 'Status Aktif', key: 'is_active', sortable: true },
+  { title: 'Aksi', key: 'actions', sortable: false, align: 'end' },
+]
+
 const refetch = () => {
   store.dispatch('template/GetTemplates', {
     search: search.value || undefined,
@@ -450,18 +722,117 @@ const refetch = () => {
   })
 }
 
+const refetchDocTypes = () => {
+  store.dispatch('documentType/GetDocumentTypes', {
+    search: docTypeSearch.value || undefined,
+  })
+}
+
 const onFilterChange = () => {
   refetch()
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (!isAdmin()) return router.replace('/403')
-  refetch()
+  await Promise.all([
+    store.dispatch('documentType/FetchActiveDocumentTypes'),
+    refetchDocTypes(),
+    refetch(),
+  ])
 })
 
 // Toggle Status
 const onToggleStatus = (id, is_active) => {
   store.dispatch('template/ToggleStatus', { id, is_active })
+}
+
+// CRUD Master Jenis Naskah Dinas
+const docTypeDialog = ref(false)
+const isDocTypeEdit = ref(false)
+const editDocTypeId = ref(null)
+const refDocTypeForm = ref(null)
+const docTypeForm = ref({
+  code: '',
+  name: '',
+  description: '',
+  is_active: true,
+})
+
+const openCreateDocTypeDialog = () => {
+  isDocTypeEdit.value = false
+  editDocTypeId.value = null
+  docTypeForm.value = {
+    code: '',
+    name: '',
+    description: '',
+    is_active: true,
+  }
+  docTypeDialog.value = true
+}
+
+const openEditDocTypeDialog = item => {
+  isDocTypeEdit.value = true
+  editDocTypeId.value = item.id
+  docTypeForm.value = {
+    code: item.code || '',
+    name: item.name || '',
+    description: item.description || '',
+    is_active: item.is_active !== false,
+  }
+  docTypeDialog.value = true
+}
+
+const saveDocType = async () => {
+  const validResult = await refDocTypeForm.value?.validate()
+  if (!validResult?.valid) return
+
+  const payload = {
+    code: docTypeForm.value.code?.trim().toUpperCase().replace(/\s+/g, '_'),
+    name: docTypeForm.value.name?.trim(),
+    description: docTypeForm.value.description?.trim() || '',
+    is_active: docTypeForm.value.is_active,
+  }
+
+  let success = false
+  if (isDocTypeEdit.value) {
+    success = await store.dispatch('documentType/UpdateDocumentType', {
+      id: editDocTypeId.value,
+      data: payload,
+      refreshParams: { search: docTypeSearch.value || undefined },
+    })
+  } else {
+    success = await store.dispatch('documentType/CreateDocumentType', payload)
+  }
+
+  if (success) {
+    docTypeDialog.value = false
+  }
+}
+
+const onToggleDocTypeStatus = (item, is_active) => {
+  store.dispatch('documentType/UpdateDocumentType', {
+    id: item.id,
+    data: { is_active },
+    refreshParams: { search: docTypeSearch.value || undefined },
+  })
+}
+
+const onDeleteDocType = async item => {
+  const result = await Swal.fire({
+    title: 'Hapus Jenis Naskah?',
+    text: `Jenis naskah "${item.name}" tidak lagi muncul pada daftar pilihan surat.`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Hapus',
+    cancelButtonText: 'Batal',
+  })
+
+  if (result.isConfirmed) {
+    await store.dispatch('documentType/DeleteDocumentType', {
+      id: item.id,
+      refreshParams: { search: docTypeSearch.value || undefined },
+    })
+  }
 }
 
 // Dialog Create/Edit
@@ -500,7 +871,7 @@ const openCreateDialog = () => {
   formData.value = {
     code: '',
     title: '',
-    type: 'SK Non-Honor',
+    type: activeTypeNames.value[0] || 'SK Non-Honor',
     description: '',
     schema_fields: [
       { key: 'nama_kegiatan', label: 'Nama Acara / Kegiatan', type: 'text', placeholder: 'Contoh: Pelatihan AI 2026', required: true },

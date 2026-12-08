@@ -143,7 +143,7 @@ const document = {
         });
 
         context.dispatch("GetReports", {
-          type: payload.type,
+          type: params?.listType || payload.type,
         });
         toast.success(result.data.message);
 
@@ -215,7 +215,7 @@ const document = {
         });
 
         context.dispatch("GetReports", {
-          type: payload.type,
+          type: params?.listType || payload.type,
         });
         toast.success(result.data.message);
 
@@ -242,9 +242,6 @@ const document = {
           method: "DELETE",
         });
 
-        context.dispatch("GetReports", {
-          type: payload.type,
-        });
         toast.success(result.data.message);
 
         return true;
