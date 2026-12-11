@@ -18,8 +18,11 @@
 
       <VDivider />
 
-      <VCardText v-if="hasRole('ADMIN', 'STAFF_TU')">
-        <VTabs v-model="activeTab">
+      <VCardText>
+        <VTabs
+          v-model="activeTab"
+          show-arrows
+        >
           <VTab
             v-for="(tab, index) in tabs"
             :key="`tab-${index}`"
@@ -33,21 +36,39 @@
               :icon="tab.icon"
             />
 
-            {{ tab.display }} ({{ tab.length }})
+            {{ tab.display }} ({{ tab.length || 0 }})
           </VTab>
         </VTabs>
       </VCardText>
 
       
       <VCardText>
-        <div class="d-flex align-center justify-end flex-wrap gap-4">
-          <div style="inline-size: 20rem;">
-            <AppTextField
-              v-model="table_options.search"
-              density="compact"
-              placeholder="Search ..."
-              append-inner-icon="tabler-search"
-            />
+        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
+          <div class="text-caption text-medium-emphasis">
+            Menampilkan pengajuan yang Anda ajukan, verifikasi, atau ditandai ke akun/unit/grup Anda.
+          </div>
+          <div class="d-flex align-center flex-wrap gap-3">
+            <div style="inline-size: 15rem;">
+              <AppSelect
+                v-model="selectedType"
+                density="compact"
+                placeholder="Semua Jenis Naskah"
+                :items="typeFilterOptions"
+                item-title="title"
+                item-value="value"
+                clearable
+                @update:model-value="onTypeFilterChange"
+              />
+            </div>
+            <div style="inline-size: 18rem;">
+              <AppTextField
+                v-model="table_options.search"
+                density="compact"
+                placeholder="Search ..."
+                append-inner-icon="tabler-search"
+                clearable
+              />
+            </div>
           </div>
         </div>
         <VDivider class="my-5" />
@@ -65,17 +86,48 @@
         >
           <!-- Actions -->
           <template #item.title="{ item }">
-            <div style="min-width: 30rem; text-wrap: pretty;">
+            <div style="min-width: 24rem; text-wrap: pretty;">
               <RouterLink :to="`/submission/${item.id}`">
                 {{ item.title }}
               </RouterLink>
             </div>
           </template>
+          <template #item.user_role="{ item }">
+            <VChip
+              size="x-small"
+              :color="getUserSubmissionRole(item).color"
+              variant="tonal"
+            >
+              <VIcon
+                :icon="getUserSubmissionRole(item).icon"
+                size="13"
+                start
+              />
+              {{ getUserSubmissionRole(item).label }}
+            </VChip>
+          </template>
           <template #item.status="{ item }">
             <ChipSubmissionStatus :status="item.status" />
           </template>
           <template #item.filepath_attachment="{ item }">
-            <AppDownloadButton v-model="item.filepath_attachment" />
+            <div
+              v-if="item.attachments?.length"
+              class="d-flex align-center gap-2"
+            >
+              <AppDownloadButton :model-value="item.attachments[0].filepath" />
+              <VChip
+                v-if="item.attachments.length > 1"
+                size="x-small"
+                color="info"
+                variant="tonal"
+              >
+                +{{ item.attachments.length - 1 }} berkas
+              </VChip>
+            </div>
+            <AppDownloadButton
+              v-else
+              v-model="item.filepath_attachment"
+            />
           </template>
           <template #item.filepath="{ item }">
             <AppDownloadButton v-model="item.filepath" />
@@ -114,33 +166,70 @@ const router = useRouter()
 const route = useRoute()
 
 const activeTab = ref(route.query.tab || "ALL")
+const selectedType = ref(route.query.type || "ALL")
 const isDialogFormRejectVisible = ref(false)
 
 const onChangeTab = tab => {
-  router.push({ query: { tab } })
+  table_options.value = { page: 1 }
+  router.push({ query: { ...route.query, tab } })
   refetch()
 }
 
+const onTypeFilterChange = val => {
+  const nextType = val || 'ALL'
+  selectedType.value = nextType
+  table_options.value = { page: 1 }
+  router.push({ query: { ...route.query, type: nextType === 'ALL' ? undefined : nextType } })
+  refetch()
+}
+
+const typeFilterOptions = computed(() => {
+  const active = (store.state.documentType?.activeItems || [])
+    .map(item => ({ title: item.name, value: item.name }))
+
+  const fallback = active.length > 0
+    ? active
+    : [
+        { title: 'SK Honor', value: 'SK Honor' },
+        { title: 'SK Non-Honor', value: 'SK Non-Honor' },
+        { title: 'Perdir', value: 'Perdir' },
+        { title: 'Surat Tugas', value: 'Surat Tugas' },
+        { title: 'Surat Keputusan', value: 'Surat Keputusan' },
+      ]
+
+  return [
+    { title: 'Semua Jenis Naskah', value: 'ALL' },
+    ...fallback,
+  ]
+})
+
 const tabs = computed(() => ([
-  // {
-  //   icon: 'tabler-file-text',
-  //   type: "DRAFT",
-  //   display: 'Draf',
-  //   color: 'primary',
-  //   length: report_meta.value.DRAFT,
-  // },
   {
-    icon: 'tabler-file-text',
+    icon: 'tabler-file-pencil',
+    type: "DRAFT",
+    display: 'Draf',
+    color: 'secondary',
+    length: report_meta.value.DRAFT,
+  },
+  {
+    icon: 'tabler-clock',
     type: "POSTED",
     display: 'Diposting',
     color: 'warning',
     length: report_meta.value.POSTED,
   },
   {
+    icon: 'tabler-edit',
+    type: "REVISION",
+    display: 'Perlu Revisi',
+    color: 'warning',
+    length: report_meta.value.REVISION,
+  },
+  {
     icon: 'tabler-check',
     type: "APPROVED",
     display: 'Disetujui',
-    color: 'success',
+    color: 'info',
     length: report_meta.value.APPROVED,
   },
   {
@@ -170,14 +259,32 @@ const store = useVuex()
 
 const headers = ref([
   { sortable: false, title: "Judul", key: "title" },
+  { sortable: false, title: "Peran Anda", key: "user_role" },
   { sortable: false, title: "Type", key: "type" },
   { sortable: false, title: "Status", key: "status" },
   { sortable: false, title: "Diajukan Oleh", key: "creator" },
   { sortable: false, title: "Lampiran", key: "filepath_attachment" },
   { sortable: false, title: "Dokumen", key: "filepath" },
-  { sortable: false, title: "Diajukan Pada", key: "created_at", value: val => formatCalendar(val.created_at) },
-  { sortable: false, title: "Aksi", key: "actions", align: "end", sortable: false },
+  { sortable: false, title: "Diajukan Pada", key: "created_at", value: val => formatCalendar(val.submitted_at || val.created_at) },
+  { sortable: false, title: "Aksi", key: "actions", align: "end" },
 ])
+
+const getUserSubmissionRole = item => {
+  const user = getCurrentUser()
+  const isOwner = user && (item.creator_id === user.id || item.creator?.nip === user.nip || item.creator?.id === user.id)
+  if (isOwner) {
+    return { label: 'Pengusul', color: 'primary', icon: 'tabler-edit' }
+  }
+
+  const isVer = user && Array.isArray(item.verifications) && item.verifications.some(
+    v => v.verifier_id === user.id || v.verifier?.nip === user.nip,
+  )
+  if (isVer) {
+    return { label: 'Verifikator', color: 'warning', icon: 'tabler-checklist' }
+  }
+
+  return { label: 'Ditandai', color: 'info', icon: 'tabler-tag' }
+}
 
 const canModify = item => {
   const user = getCurrentUser()
@@ -197,7 +304,7 @@ const computedMoreList = computed(() => {
       title: 'Edit',
       prependIcon: 'tabler-pencil',
       to: `/submission/form?submission_id=${item.id}`,
-      hidden: !['DRAFT', 'REJECTED'].includes(item.status) || !canModify(item),
+      hidden: !['DRAFT', 'REVISION', 'REJECTED'].includes(item.status) || !canModify(item),
     },
     {
       title: 'Posting Pengajuan',
@@ -271,7 +378,11 @@ const table_options = computed({
 
 const refetch = () => store.dispatch('submission/GetReports', {
   status: activeTab.value === 'ALL' ? undefined : activeTab.value,
+  type: selectedType.value && selectedType.value !== 'ALL' ? selectedType.value : undefined,
 })
 
-onMounted(() => refetch())
+onMounted(() => {
+  store.dispatch('documentType/FetchActiveDocumentTypes')
+  refetch()
+})
 </script>

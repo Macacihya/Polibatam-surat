@@ -166,18 +166,78 @@
             </VCol>
 
             <VCol
-              v-if="is_attachment"
+              v-if="is_attachment || existing_attachments.length > 0"
               cols="12"
               md="6"
             >
               <VFileInput
                 v-model="filepath_attachment"
-                label="Unggah Berkas Lampiran Pendukung (PDF/ZIP)"
-                accept=".pdf,.zip,.rar,.doc,.docx"
+                multiple
+                chips
+                counter
+                show-size
+                label="Unggah Berkas Lampiran Pendukung (Bisa Pilih Lebih dari 1)"
+                accept=".pdf,.zip,.rar,.doc,.docx,.jpg,.jpeg,.png"
                 prepend-icon="tabler-paperclip"
                 :disabled="isReadonlyMode"
-                :messages="submission_id ? 'Kosongkan jika tidak ingin mengubah berkas lampiran yang sudah ada' : 'Pilih berkas lampiran pendukung'"
+                :messages="submission_id ? 'Pilih file baru untuk menambah lampiran pendukung' : 'Dapat memilih lebih dari satu berkas lampiran'"
               />
+
+              <!-- Daftar Lampiran Tersimpan Saat Edit (FR-12) -->
+              <div
+                v-if="existing_attachments.length > 0"
+                class="mt-3 border rounded pa-3 bg-var-theme-background"
+              >
+                <div class="text-caption font-weight-semibold text-medium-emphasis mb-2">
+                  Lampiran Tersimpan ({{ existing_attachments.length }} berkas):
+                </div>
+                <div class="d-flex flex-column gap-2">
+                  <div
+                    v-for="(att, idx) in existing_attachments"
+                    :key="att.id || `${att.filepath}-${idx}`"
+                    class="d-flex align-center justify-space-between gap-2 pa-2 rounded border bg-surface"
+                  >
+                    <a
+                      :href="resolveRepositoryUrl(att.filepath)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="d-flex align-center gap-2 text-primary text-body-2 text-truncate"
+                    >
+                      <VIcon
+                        icon="tabler-file"
+                        size="16"
+                      />
+                      <span class="text-truncate">{{ att.filename || att.filepath }}</span>
+                    </a>
+                    <div class="d-flex align-center gap-1 flex-shrink-0">
+                      <IconBtn
+                        size="x-small"
+                        color="primary"
+                        :href="resolveRepositoryUrl(att.filepath)"
+                        target="_blank"
+                        aria-label="Unduh lampiran"
+                      >
+                        <VIcon
+                          icon="tabler-download"
+                          size="16"
+                        />
+                      </IconBtn>
+                      <IconBtn
+                        v-if="!isReadonlyMode"
+                        size="x-small"
+                        color="error"
+                        aria-label="Hapus lampiran"
+                        @click="removeExistingAttachment(idx)"
+                      >
+                        <VIcon
+                          icon="tabler-trash"
+                          size="16"
+                        />
+                      </IconBtn>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </VCol>
           </VRow>
         </VCard>
@@ -418,6 +478,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
 import { toast } from 'vue-sonner'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
+import { resolveRepositoryUrl } from '@/utils/utils'
 
 const store = useVuex()
 const router = useRouter()
@@ -512,6 +573,17 @@ const filepath_attachment = computed({
   get: () => store.state.submission.form.filepath_attachment,
   set: value => store.commit('submission/SET_FORM', { key: 'filepath_attachment', value }),
 })
+
+const existing_attachments = computed({
+  get: () => store.state.submission.form.existing_attachments || [],
+  set: value => store.commit('submission/SET_FORM', { key: 'existing_attachments', value }),
+})
+
+const removeExistingAttachment = index => {
+  const next = [...existing_attachments.value]
+  next.splice(index, 1)
+  existing_attachments.value = next
+}
 
 const document_source = computed({
   get: () => store.state.submission.form.document_source || 'TEMPLATE',
@@ -765,6 +837,8 @@ onMounted(async () => {
       }
     }
   } else {
+    store.commit('submission/RESET_FORM')
+    store.commit('submission/SET_IS_UPDATE', '')
     // New submission default
     documentSourceTab.value = 'TEMPLATE'
     // Default blank template if user chooses to start typing immediately

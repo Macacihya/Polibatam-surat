@@ -67,6 +67,7 @@ declare global {
   const formatFormalDate: typeof import('./src/utils/utils.js')['formatFormalDate']
   const formatTanggal: typeof import('./src/utils/utils.js')['formatTanggal']
   const getActivePinia: typeof import('pinia')['getActivePinia']
+  const getBackendOrigin: typeof import('./src/utils/utils.js')['getBackendOrigin']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
   const getCurrentUser: typeof import('./src/utils/utils.js')['getCurrentUser']
@@ -149,6 +150,7 @@ declare global {
   const requiredValidator: typeof import('./src/@core/utils/validators.js')['requiredValidator']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
+  const resolveRepositoryUrl: typeof import('./src/utils/utils.js')['resolveRepositoryUrl']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
   const resolveVuetifyTheme: typeof import('./src/@core/utils/vuetify.js')['resolveVuetifyTheme']
   const setActivePinia: typeof import('pinia')['setActivePinia']
@@ -441,6 +443,7 @@ declare module 'vue' {
     readonly formatDateToMonthShort: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']>
     readonly formatTanggal: UnwrapRef<typeof import('./src/utils/utils.js')['formatTanggal']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
+    readonly getBackendOrigin: UnwrapRef<typeof import('./src/utils/utils.js')['getBackendOrigin']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentUser: UnwrapRef<typeof import('./src/utils/utils.js')['getCurrentUser']>
@@ -523,6 +526,7 @@ declare module 'vue' {
     readonly requiredValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['requiredValidator']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveRef: UnwrapRef<typeof import('@vueuse/core')['resolveRef']>
+    readonly resolveRepositoryUrl: UnwrapRef<typeof import('./src/utils/utils.js')['resolveRepositoryUrl']>
     readonly resolveUnref: UnwrapRef<typeof import('@vueuse/core')['resolveUnref']>
     readonly resolveVuetifyTheme: UnwrapRef<typeof import('./src/@core/utils/vuetify.js')['resolveVuetifyTheme']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
@@ -809,6 +813,7 @@ declare module '@vue/runtime-core' {
     readonly formatDateToMonthShort: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']>
     readonly formatTanggal: UnwrapRef<typeof import('./src/utils/utils.js')['formatTanggal']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
+    readonly getBackendOrigin: UnwrapRef<typeof import('./src/utils/utils.js')['getBackendOrigin']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentUser: UnwrapRef<typeof import('./src/utils/utils.js')['getCurrentUser']>
@@ -891,6 +896,7 @@ declare module '@vue/runtime-core' {
     readonly requiredValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['requiredValidator']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveRef: UnwrapRef<typeof import('@vueuse/core')['resolveRef']>
+    readonly resolveRepositoryUrl: UnwrapRef<typeof import('./src/utils/utils.js')['resolveRepositoryUrl']>
     readonly resolveUnref: UnwrapRef<typeof import('@vueuse/core')['resolveUnref']>
     readonly resolveVuetifyTheme: UnwrapRef<typeof import('./src/@core/utils/vuetify.js')['resolveVuetifyTheme']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>

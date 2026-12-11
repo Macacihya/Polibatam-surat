@@ -376,6 +376,8 @@
     "getUserRole": true,
     "hasRole": true,
     "isPimpinan": true,
-    "isStaffTU": true
+    "isStaffTU": true,
+    "getBackendOrigin": true,
+    "resolveRepositoryUrl": true
   }
 }

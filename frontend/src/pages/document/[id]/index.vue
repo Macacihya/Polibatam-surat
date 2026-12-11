@@ -51,7 +51,9 @@
             >
               <div
                 v-for="(item, i) in [
-                  { title: 'Dispublish Pada', value: formatCalendar(report?.created_at) },
+                  { title: 'Waktu Draft Dibuat', value: report?.submission?.drafted_at ? formatCalendar(report.submission.drafted_at) : '-' },
+                  { title: 'Waktu Diajukan', value: report?.submission?.submitted_at ? formatCalendar(report.submission.submitted_at) : '-' },
+                  { title: 'Waktu Diterbitkan', value: formatCalendar(report?.submission?.published_at || report?.created_at) },
                   { title: 'Terakhir Diubah Pada', value: formatCalendar(report?.updated_at) },
                 ]"
                 :key="i"
@@ -63,29 +65,6 @@
                   {{ item.value || "-" }}
                 </p>
               </div>
-              <!--
-                <div>
-                <p class="text-h6 mb-2">
-                Dokumen
-                </p>
-                <div>
-                <a
-                :href="report?.filepath"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="d-flex gap-2 items-center text-body-1"
-                >
-                <VIcon
-                icon="tabler-link"
-                size="18"
-                />
-                <span class="">
-                {{ report?.filepath?.split('/').pop() }}
-                </span>
-                </a>
-                </div>
-                </div> 
-              -->
             </VCol>
 
             <VCol

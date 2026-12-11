@@ -57,6 +57,19 @@
                   >
                     {{ getStatus(submission?.status)?.display || submission?.status || '-' }}
                   </VChip>
+                  <VChip
+                    v-if="submission?.is_tagged"
+                    size="small"
+                    color="info"
+                    variant="outlined"
+                  >
+                    <VIcon
+                      icon="tabler-tag"
+                      size="14"
+                      start
+                    />
+                    Ditandai ke Anda
+                  </VChip>
                   <span class="text-truncate" style="max-width: 480px;">
                     {{ submission?.title || 'Detail Pengajuan SK' }}
                   </span>
@@ -115,12 +128,12 @@
           </div>
 
           <VCardText class="pt-5">
-            <!-- INFO RINGKAS PENGAJUAN -->
+            <!-- INFO RINGKAS & WAKTU TERPISAH (FR-15) -->
             <VRow class="mb-4">
               <VCol
                 cols="12"
                 sm="6"
-                md="3"
+                md="4"
               >
                 <p class="text-caption text-medium-emphasis mb-1">Jenis Surat</p>
                 <p class="text-body-1 font-weight-medium">{{ submission?.type || '-' }}</p>
@@ -128,7 +141,7 @@
               <VCol
                 cols="12"
                 sm="6"
-                md="3"
+                md="4"
               >
                 <p class="text-caption text-medium-emphasis mb-1">Rencana Pengambilan / Terbit</p>
                 <p class="text-body-1 font-weight-medium">{{ formatTanggal(submission?.pickup_plan) }}</p>
@@ -136,44 +149,81 @@
               <VCol
                 cols="12"
                 sm="6"
-                md="3"
-              >
-                <p class="text-caption text-medium-emphasis mb-1">Diajukan Pada</p>
-                <p class="text-body-1 font-weight-medium">{{ formatCalendar(submission?.created_at) }}</p>
-              </VCol>
-              <VCol
-                cols="12"
-                sm="6"
-                md="3"
+                md="4"
               >
                 <p class="text-caption text-medium-emphasis mb-1">Terakhir Diperbarui</p>
                 <p class="text-body-1 font-weight-medium">{{ formatCalendar(submission?.updated_at) }}</p>
               </VCol>
+              <VCol
+                cols="12"
+                sm="6"
+                md="4"
+              >
+                <p class="text-caption text-medium-emphasis mb-1">Waktu Draft Dibuat</p>
+                <p class="text-body-1 font-weight-medium">{{ submission?.drafted_at ? formatCalendar(submission.drafted_at) : '-' }}</p>
+              </VCol>
+              <VCol
+                cols="12"
+                sm="6"
+                md="4"
+              >
+                <p class="text-caption text-medium-emphasis mb-1">Waktu Diajukan</p>
+                <p class="text-body-1 font-weight-medium">{{ submission?.submitted_at ? formatCalendar(submission.submitted_at) : '-' }}</p>
+              </VCol>
+              <VCol
+                cols="12"
+                sm="6"
+                md="4"
+              >
+                <p class="text-caption text-medium-emphasis mb-1">Waktu Diterbitkan</p>
+                <p class="text-body-1 font-weight-medium">{{ submission?.published_at ? formatCalendar(submission.published_at) : '-' }}</p>
+              </VCol>
             </VRow>
 
-            <!-- BERKAS LAMPIRAN JIKA ADA -->
-            <div
-              v-if="submission?.is_attachment && submission?.filepath_attachment"
-              class="mb-6 pa-3 bg-grey-50 rounded border d-flex align-center justify-space-between"
+            <!-- DAFTAR BERKAS LAMPIRAN (FR-12) -->
+            <VCard
+              v-if="submissionAttachments.length > 0"
+              variant="outlined"
+              class="mb-6 pa-4"
             >
-              <div class="d-flex align-center gap-2">
+              <div class="d-flex align-center gap-2 mb-3">
                 <VIcon
                   icon="tabler-paperclip"
                   color="primary"
                 />
-                <span class="text-subtitle-2 font-weight-medium">Berkas Lampiran Pendukung Tersedia</span>
+                <span class="text-subtitle-1 font-weight-bold">
+                  Lampiran Pendukung ({{ submissionAttachments.length }} berkas)
+                </span>
               </div>
-              <VBtn
-                size="small"
-                variant="tonal"
-                color="primary"
-                :href="submission.filepath_attachment"
-                target="_blank"
-                prepend-icon="tabler-download"
-              >
-                Unduh Lampiran
-              </VBtn>
-            </div>
+
+              <div class="d-flex flex-column gap-2">
+                <div
+                  v-for="(att, idx) in submissionAttachments"
+                  :key="att.id || `${att.filepath}-${idx}`"
+                  class="d-flex align-center justify-space-between gap-3 pa-2 rounded border bg-var-theme-background flex-wrap"
+                >
+                  <div class="d-flex align-center gap-2 text-body-2">
+                    <VIcon
+                      icon="tabler-file"
+                      size="18"
+                      color="primary"
+                    />
+                    <span class="font-weight-medium">{{ att.filename || att.filepath }}</span>
+                  </div>
+                  <VBtn
+                    size="small"
+                    variant="tonal"
+                    color="primary"
+                    :href="resolveRepositoryUrl(att.filepath)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    prepend-icon="tabler-download"
+                  >
+                    Unduh
+                  </VBtn>
+                </div>
+              </div>
+            </VCard>
 
             <!-- PRATINJAU NASKAH DOKUMEN WORD (READONLY WORD WORKSPACE) -->
             <div class="mb-6">
@@ -264,6 +314,115 @@
               </VWindow>
             </VCard>
 
+            <!-- RIWAYAT VERSI DOKUMEN HASIL REVISI (FR-31) -->
+            <VCard
+              variant="outlined"
+              class="pa-4 mb-4"
+              :loading="versionsLoading"
+            >
+              <div class="d-flex align-center justify-space-between mb-3 flex-wrap gap-2">
+                <div class="text-subtitle-1 font-weight-bold d-flex align-center gap-2">
+                  <VIcon
+                    icon="tabler-history"
+                    color="primary"
+                  />
+                  <span>Riwayat Versi Dokumen ({{ documentVersions.length }})</span>
+                </div>
+              </div>
+
+              <div
+                v-if="!documentVersions.length"
+                class="text-body-2 text-medium-emphasis py-3 text-center"
+              >
+                Belum ada catatan riwayat versi dokumen untuk pengajuan ini.
+              </div>
+
+              <VTable
+                v-else
+                density="compact"
+                class="border rounded text-no-wrap"
+              >
+                <thead>
+                  <tr>
+                    <th>Versi</th>
+                    <th>Status</th>
+                    <th>Catatan Perubahan</th>
+                    <th>Dibuat Oleh</th>
+                    <th>Waktu</th>
+                    <th class="text-end">
+                      Aksi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="ver in documentVersions"
+                    :key="ver.id || ver.version_number"
+                  >
+                    <td>
+                      <div class="d-flex align-center gap-2">
+                        <VChip
+                          size="x-small"
+                          color="primary"
+                          variant="tonal"
+                        >
+                          v{{ ver.version_number }}
+                        </VChip>
+                        <VChip
+                          v-if="ver.is_active"
+                          size="x-small"
+                          color="success"
+                          variant="flat"
+                        >
+                          Versi Aktif/Terbit
+                        </VChip>
+                      </div>
+                    </td>
+                    <td>
+                      <VChip
+                        size="x-small"
+                        :color="getStatus(ver.status)?.color || 'secondary'"
+                        variant="tonal"
+                      >
+                        {{ getStatus(ver.status)?.display || ver.status }}
+                      </VChip>
+                    </td>
+                    <td class="text-wrap" style="max-width: 240px;">
+                      {{ ver.notes || '-' }}
+                    </td>
+                    <td>{{ ver.creator?.nama || '-' }}</td>
+                    <td>{{ formatCalendar(ver.created_at) }}</td>
+                    <td class="text-end">
+                      <div class="d-flex justify-end align-center gap-1">
+                        <VBtn
+                          v-if="ver.editor_content"
+                          size="x-small"
+                          variant="tonal"
+                          color="info"
+                          prepend-icon="tabler-eye"
+                          @click="openVersionPreview(ver)"
+                        >
+                          Pratinjau
+                        </VBtn>
+                        <VBtn
+                          v-if="ver.filepath"
+                          size="x-small"
+                          variant="tonal"
+                          color="primary"
+                          :href="resolveRepositoryUrl(ver.filepath)"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          prepend-icon="tabler-download"
+                        >
+                          Unduh
+                        </VBtn>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+            </VCard>
+
             <!-- FOOTER INFO: PENGUSUL & PENGUBAH -->
             <div class="d-flex justify-end gap-8 flex-wrap mt-6 pt-4 border-t">
               <div v-if="submission?.creator">
@@ -334,6 +493,41 @@
       :mode="decisionMode"
       :submission="submission"
     />
+
+    <!-- DIALOG PRATINJAU VERSI DOKUMEN (FR-31) -->
+    <VDialog
+      v-model="isVersionPreviewOpen"
+      max-width="960"
+    >
+      <DialogCloseBtn @click="isVersionPreviewOpen = false" />
+
+      <VCard v-if="previewVersion">
+        <VCardTitle class="d-flex align-center gap-2 pt-5 px-6 flex-wrap">
+          <span>Pratinjau Dokumen Versi v{{ previewVersion.version_number }}</span>
+          <VChip
+            v-if="previewVersion.is_active"
+            size="x-small"
+            color="success"
+            variant="flat"
+          >
+            Versi Aktif/Terbit
+          </VChip>
+        </VCardTitle>
+        <VCardSubtitle class="px-6 pb-3">
+          {{ previewVersion.notes || '-' }} · {{ formatCalendar(previewVersion.created_at) }}
+        </VCardSubtitle>
+
+        <VDivider />
+
+        <VCardText>
+          <WordDocumentEditor
+            :model-value="previewVersion.editor_content || '<p></p>'"
+            :readonly="true"
+            :filepath="previewVersion.filepath || ''"
+          />
+        </VCardText>
+      </VCard>
+    </VDialog>
   </div>
 </template>
 
@@ -341,7 +535,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
-import { formatCalendar, formatTanggal, getVerifierStages, isAdmin } from '@/utils/utils'
+import { formatCalendar, formatTanggal, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
 import VerificationDecisionDialog from '@/views/verification/verification-decision-dialog.vue'
 
@@ -357,9 +551,18 @@ const docFilepath = ref('')
 const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
 
+const isVersionPreviewOpen = ref(false)
+const previewVersion = ref(null)
+
+const openVersionPreview = ver => {
+  previewVersion.value = ver
+  isVersionPreviewOpen.value = true
+}
+
 const statuses = [
   { icon: 'tabler-file-text', type: 'DRAFT', display: 'Draf', color: 'secondary' },
   { icon: 'tabler-clock', type: 'POSTED', display: 'Menunggu Verifikasi', color: 'warning' },
+  { icon: 'tabler-edit', type: 'REVISION', display: 'Perlu Revisi', color: 'warning' },
   { icon: 'tabler-check', type: 'APPROVED', display: 'Disetujui Penuh', color: 'info' },
   { icon: 'tabler-archive', type: 'PUBLISHED', display: 'Diterbitkan', color: 'success' },
   { icon: 'tabler-x', type: 'REJECTED', display: 'Ditolak', color: 'error' },
@@ -388,6 +591,28 @@ const submission = computed(() => store.state.submission.report)
 const loading = computed(() => store.state.submission.loading.report)
 const tracking = computed(() => store.state.verification.tracking)
 const tracking_loading = computed(() => store.state.verification.loading.tracking)
+const versionsLoading = computed(() => store.state.submission.loading.versions)
+
+const submissionAttachments = computed(() => {
+  const list = submission.value?.attachments
+  if (Array.isArray(list) && list.length > 0) return list
+  if (submission.value?.is_attachment && submission.value?.filepath_attachment) {
+    return [{
+      id: null,
+      filename: submission.value.filepath_attachment,
+      filepath: submission.value.filepath_attachment,
+    }]
+  }
+
+  return []
+})
+
+const documentVersions = computed(() => {
+  const fromStore = store.state.submission.versions
+  if (Array.isArray(fromStore) && fromStore.length > 0) return fromStore
+
+  return Array.isArray(submission.value?.versions) ? submission.value.versions : []
+})
 
 const rejectRemarks = computed(() => {
   return submission.value?.logs?.find(l => l.status === 'REJECTED')?.reject_remarks || ''
@@ -423,7 +648,10 @@ const openDecision = mode => {
 const fetchSubmission = async id => {
   if (!id) return
   await store.dispatch('submission/GetReport', id)
-  await store.dispatch('verification/GetTracking', id)
+  await Promise.all([
+    store.dispatch('verification/GetTracking', id),
+    store.dispatch('submission/FetchSubmissionVersions', id),
+  ])
 
   // Fetch Word document content
   try {
@@ -454,6 +682,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   store.commit('submission/SET_REPORT', '')
+  store.commit('submission/SET_VERSIONS', [])
 })
 </script>
 

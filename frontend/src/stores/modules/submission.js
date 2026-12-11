@@ -2,11 +2,12 @@ import axiosInstance from "@/utils/axios";
 import moment from "moment";
 import { toast } from "vue-sonner";
 
-const form = {
+const createDefaultForm = () => ({
   title: "",
   type: "",
   is_attachment: false,
-  filepath_attachment: "",
+  filepath_attachment: [],
+  existing_attachments: [],
   pickup_plan: moment().format("YYYY-MM-DD"),
 
   template_id: null,
@@ -29,6 +30,66 @@ const form = {
   filepath: "",
   code: "",
   date: "",
+});
+
+const buildSubmissionFormData = (payload, { isUpdate = false } = {}) => {
+  const formData = new FormData();
+
+  formData.append("title", payload.title || "");
+  formData.append("type", payload.type || "");
+  if (payload.pickup_plan) formData.append("pickup_plan", payload.pickup_plan);
+  formData.append("status", payload.status || "DRAFT");
+
+  if (payload.template_id) formData.append("template_id", payload.template_id);
+  if (payload.template_values) {
+    formData.append(
+      "template_values",
+      typeof payload.template_values === "string"
+        ? payload.template_values
+        : JSON.stringify(payload.template_values)
+    );
+  }
+  if (payload.document_source) formData.append("document_source", payload.document_source);
+  if (payload.editor_content) formData.append("editor_content", payload.editor_content);
+  if (payload.filepath) formData.append("filepath", payload.filepath);
+  if (payload.remarks) formData.append("remarks", payload.remarks);
+
+  formData.append("users", JSON.stringify(payload.users || []));
+  formData.append("groups", JSON.stringify(payload.groups || []));
+  formData.append("units", JSON.stringify(payload.units || []));
+
+  for (const field of ["list_consider", "list_observe", "list_decide"]) {
+    const arr = Array.isArray(payload[field]) ? payload[field] : [];
+    arr.forEach((item) => {
+      formData.append(`${field}[]`, item || "");
+    });
+  }
+
+  const rawFiles = Array.isArray(payload.filepath_attachment)
+    ? payload.filepath_attachment
+    : payload.filepath_attachment
+    ? [payload.filepath_attachment]
+    : [];
+  const newFiles = rawFiles.filter((f) => f instanceof File);
+
+  newFiles.forEach((file) => {
+    formData.append("filepath_attachment", file);
+  });
+
+  if (isUpdate) {
+    const keptIds = (payload.existing_attachments || [])
+      .map((a) => a?.id)
+      .filter(Boolean);
+    formData.append("keep_attachment_ids", JSON.stringify(keptIds));
+  }
+
+  const hasAttachments =
+    newFiles.length > 0 ||
+    (isUpdate && (payload.existing_attachments || []).length > 0) ||
+    Boolean(payload.is_attachment);
+  formData.append("is_attachment", String(hasAttachments));
+
+  return formData;
 };
 
 const submission = {
@@ -40,10 +101,12 @@ const submission = {
       form: false,
       template: false,
       document: false,
+      versions: false,
     },
     meta: {
       DRAFT: 0,
       POSTED: 0,
+      REVISION: 0,
       APPROVED: 0,
       PUBLISHED: 0,
       REJECTED: 0,
@@ -56,11 +119,12 @@ const submission = {
       total_items: 0,
       total_pages: 0,
     },
-    form: { ...form },
+    form: createDefaultForm(),
     is_update: "",
 
     reports: [],
     report: "",
+    versions: [],
   },
   mutations: {
     SET_IS_LOADING(state, payload) {
@@ -77,7 +141,7 @@ const submission = {
       state.form[payload.key] = payload.value;
     },
     RESET_FORM(state) {
-      state.form = { ...form };
+      state.form = createDefaultForm();
     },
     SET_IS_UPDATE(state, payload) {
       state.is_update = payload;
@@ -88,6 +152,9 @@ const submission = {
     },
     SET_REPORT(state, payload) {
       state.report = payload;
+    },
+    SET_VERSIONS(state, payload) {
+      state.versions = payload || [];
     },
   },
   actions: {
@@ -107,6 +174,7 @@ const submission = {
             search: context.state.table_options.search,
 
             status: params?.status,
+            type: params?.type && params.type !== "ALL" ? params.type : undefined,
           },
         });
 
@@ -120,12 +188,13 @@ const submission = {
         });
 
         context.commit("SET_META", {
-          DRAFT: result.data.meta.DRAFT,
-          POSTED: result.data.meta.POSTED,
-          APPROVED: result.data.meta.APPROVED,
-          PUBLISHED: result.data.meta.PUBLISHED,
-          REJECTED: result.data.meta.REJECTED,
-          ALL: result.data.meta.ALL,
+          DRAFT: result.data.meta.DRAFT || 0,
+          POSTED: result.data.meta.POSTED || 0,
+          REVISION: result.data.meta.REVISION || 0,
+          APPROVED: result.data.meta.APPROVED || 0,
+          PUBLISHED: result.data.meta.PUBLISHED || 0,
+          REJECTED: result.data.meta.REJECTED || 0,
+          ALL: result.data.meta.ALL || 0,
         });
       } catch (error) {
         console.log(error);
@@ -270,6 +339,31 @@ const submission = {
       }
     },
 
+    FetchSubmissionVersions: async (context, submission_id) => {
+      context.commit("SET_IS_LOADING", {
+        key: "versions",
+        value: true,
+      });
+      try {
+        const result = await axiosInstance({
+          url: `/submission/${submission_id}/versions`,
+          method: "GET",
+        });
+        const list = result.data?.data || [];
+        context.commit("SET_VERSIONS", list);
+        return list;
+      } catch (error) {
+        console.error("FetchSubmissionVersions error:", error);
+        context.commit("SET_VERSIONS", []);
+        return [];
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "versions",
+          value: false,
+        });
+      }
+    },
+
     Create: async (context) => {
       context.commit("SET_IS_LOADING", {
         key: "form",
@@ -295,13 +389,7 @@ const submission = {
           }
         }
 
-        const submitData = {
-          ...payload,
-          template_values: payload.template_values ? JSON.stringify(payload.template_values) : undefined,
-          filepath_attachment: Array.isArray(payload.filepath_attachment) && payload.filepath_attachment.length > 0
-            ? payload.filepath_attachment[0]
-            : (typeof payload.filepath_attachment === "string" ? payload.filepath_attachment : null),
-        };
+        const submitData = buildSubmissionFormData(payload, { isUpdate: false });
 
         const result = await axiosInstance({
           url: `/submission`,
@@ -360,6 +448,12 @@ const submission = {
           console.warn("Could not fetch document content:", docErr);
         }
 
+        const existingAttachments = Array.isArray(data.attachments) && data.attachments.length > 0
+          ? data.attachments
+          : (data.is_attachment && data.filepath_attachment
+            ? [{ id: null, filename: data.filepath_attachment, filepath: data.filepath_attachment }]
+            : []);
+
         context.state.form = {
           title: data.title,
           type: data.type,
@@ -369,8 +463,9 @@ const submission = {
           editor_content: docHtml,
           filepath: docFilepath,
 
-          is_attachment: Boolean(data.is_attachment),
-          filepath_attachment: null,
+          is_attachment: Boolean(data.is_attachment || existingAttachments.length > 0),
+          filepath_attachment: [],
+          existing_attachments: existingAttachments,
           pickup_plan: data.pickup_plan ? moment(data.pickup_plan).format("YYYY-MM-DD") : moment().format("YYYY-MM-DD"),
           list_consider: data.list_consider || [""],
           list_observe: data.list_observe || [""],
@@ -381,7 +476,7 @@ const submission = {
           units: data.units?.map((item) => item.unit_name) || [],
 
           status: data.status,
-          reject_remarks: data.logs?.find((l) => l.status === "REJECTED")?.reject_remarks || "",
+          reject_remarks: data.logs?.find((l) => l.status === "REJECTED" || l.status === "REVISION")?.reject_remarks || "",
 
           code: `${no}/K/PL29/${date}`,
           date: moment().format("YYYY-MM-DD"),
@@ -426,13 +521,7 @@ const submission = {
           }
         }
 
-        const submitData = {
-          ...payload,
-          template_values: payload.template_values ? JSON.stringify(payload.template_values) : undefined,
-          filepath_attachment: Array.isArray(payload.filepath_attachment) && payload.filepath_attachment.length > 0
-            ? payload.filepath_attachment[0]
-            : (typeof payload.filepath_attachment === "string" ? payload.filepath_attachment : null),
-        };
+        const submitData = buildSubmissionFormData(payload, { isUpdate: true });
 
         const result = await axiosInstance({
           url: `/submission/${submission_id}`,

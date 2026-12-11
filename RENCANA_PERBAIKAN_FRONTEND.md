@@ -42,25 +42,25 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-09 — Pegawai yang Di-Tag Dapat Melihat Pengajuan Terkait (`Parsial`)
 - **Kondisi saat ini:** Pengajuan yang di-tag ke pegawai/unit/group belum memiliki penanda/tab khusus di daftar pengajuan.
 - **Perbaikan:**
-  - [ ] Perbarui `pages/submission/index.vue` agar menampilkan daftar pengajuan yang ditandai ke user login (dari response `GET /submission` yang sudah diperluas backend) dengan badge/indikator peran user pada pengajuan tersebut (`Pengusul` vs `Ditandai`).
+  - [x] Perbarui `pages/submission/index.vue` agar menampilkan daftar pengajuan yang ditandai ke user login (dari response `GET /submission` yang sudah diperluas backend) dengan badge/indikator peran user pada pengajuan tersebut (`Pengusul` vs `Ditandai`).
 
 ### FR-12 — Multi-Lampiran dalam Satu Pengajuan (`Belum`)
 - **Kondisi saat ini:** `pages/submission/form.vue` hanya menerima 1 file lampiran dan `pages/submission/[id].vue` hanya menampilkan 1 link `Unduh Lampiran`.
 - **Perbaikan:**
-  - [ ] Ubah `VFileInput` lampiran di `pages/submission/form.vue` menjadi `multiple` + tampilkan daftar lampiran yang sudah diunggah beserta tombol hapus per lampiran saat edit.
-  - [ ] Perbarui pengiriman `FormData` di `stores/modules/submission.js` untuk mengirim array file lampiran.
-  - [ ] Perbarui bagian **Lampiran** di `pages/submission/[id].vue` untuk me-render daftar seluruh `submission.attachments` beserta tombol unduh masing-masing.
+  - [x] Ubah `VFileInput` lampiran di `pages/submission/form.vue` menjadi `multiple` + tampilkan daftar lampiran yang sudah diunggah beserta tombol hapus per lampiran saat edit.
+  - [x] Perbarui pengiriman `FormData` di `stores/modules/submission.js` untuk mengirim array file lampiran.
+  - [x] Perbarui bagian **Lampiran** di `pages/submission/[id].vue` untuk me-render daftar seluruh `submission.attachments` beserta tombol unduh masing-masing.
 
 ### FR-13 — Cari & Filter Naskah Berdasarkan Jenis Naskah Dinas (`Parsial`)
 - **Kondisi saat ini:** `pages/submission/index.vue` hanya punya tab status (`ALL`, `POSTED`, `APPROVED`, dll.) dan search teks; `DocumentDataTable.vue` dipisah per jenis di halaman berbeda.
 - **Perbaikan:**
-  - [ ] Tambah dropdown filter **Jenis Naskah Dinas** di toolbar `pages/submission/index.vue` dan kirim parameter `type` ke `stores/modules/submission.js`.
-  - [ ] Tambah opsi filter jenis naskah dinas pada `DocumentDataTable.vue` / halaman arsip terpadu bila menampilkan lebih dari satu jenis surat.
+  - [x] Tambah dropdown filter **Jenis Naskah Dinas** di toolbar `pages/submission/index.vue` dan kirim parameter `type` ke `stores/modules/submission.js`.
+  - [x] Tambah opsi filter jenis naskah dinas pada `DocumentDataTable.vue` / halaman arsip terpadu bila menampilkan lebih dari satu jenis surat.
 
 ### FR-15 — Tampilkan Terpisah Waktu Draft, Pengajuan, dan Penerbitan (`Parsial`)
 - **Kondisi saat ini:** `pages/submission/[id].vue` hanya menampilkan `created_at` dan `updated_at`.
 - **Perbaikan:**
-  - [ ] Tampilkan tiga field waktu terpisah di `pages/submission/[id].vue` dan `pages/document/[id]/index.vue`: **Waktu Draft Dibuat (`drafted_at`)**, **Waktu Diajukan (`submitted_at`)**, dan **Waktu Diterbitkan (`published_at`)**.
+  - [x] Tampilkan tiga field waktu terpisah di `pages/submission/[id].vue` dan `pages/document/[id]/index.vue`: **Waktu Draft Dibuat (`drafted_at`)**, **Waktu Diajukan (`submitted_at`)**, dan **Waktu Diterbitkan (`published_at`)**.
 
 ### FR-22 — Verifikator Menyetujui, Meminta Revisi, atau Menolak (`Parsial`)
 - **Kondisi saat ini:** `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` hanya menyediakan 2 tombol (`Setujui` dan `Tolak`).
@@ -103,7 +103,7 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-31 — Riwayat Versi Dokumen Hasil Revisi (`Belum`)
 - **Kondisi saat ini:** Tidak ada tampilan daftar versi dokumen di detail pengajuan.
 - **Perbaikan:**
-  - [ ] Tambah section/tab **Riwayat Versi Dokumen** di `pages/submission/[id].vue` (ambil dari `GET /submission/:id/versions`) yang menampilkan nomor versi, pembuat, waktu, badge **Versi Aktif/Terbit**, serta tombol pratinjau/unduh per versi.
+  - [x] Tambah section/tab **Riwayat Versi Dokumen** di `pages/submission/[id].vue` (ambil dari `GET /submission/:id/versions`) yang menampilkan nomor versi, pembuat, waktu, badge **Versi Aktif/Terbit**, serta tombol pratinjau/unduh per versi.
 
 ### FR-34 — Backup & Pemulihan Data serta Dokumen (`Belum`)
 - **Kondisi saat ini:** Belum ada antarmuka backup/restore di frontend.

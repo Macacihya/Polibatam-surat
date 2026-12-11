@@ -1,7 +1,7 @@
 <template>
   <a
-    v-if="props.modelValue"
-    :href="props.modelValue"
+    v-if="resolvedUrl"
+    :href="resolvedUrl"
     target="_blank"
     rel="noopener noreferrer"
     class="d-flex flex-nowrap items-center"
@@ -27,7 +27,11 @@
 </template>
 
 <script setup>
+import { resolveRepositoryUrl } from '@/utils/utils'
+
 const props = defineProps({
   modelValue: String,
 })
+
+const resolvedUrl = computed(() => resolveRepositoryUrl(props.modelValue))
 </script>
