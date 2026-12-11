@@ -86,14 +86,14 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 - **Kondisi saat ini:** Belum ada halaman profil pengguna untuk menyimpan link TTE masing-masing; `pages/submission/form-publish.vue` masih mengizinkan upload manual DOCX/PDF tanpa pratinjau barcode dan tanpa generasi PDF otomatis; `pages/document/[id]/index.vue` mengunduh file mentah `report.filepath`.
 - **Perbaikan:**
   - [x] (**FR-27 — Halaman Profil & Link TTE**) Buat halaman baru `frontend/src/pages/profile.vue` (tautkan di menu profil navbar / sidebar) agar setiap pengguna dapat melihat profilnya dan menginput/mengunggah **link TTE masing-masing** (`tte_link`), beserta action store `GetProfile` & `UpdateProfile`.
-  - [ ] (**FR-25, FR-27, FR-28**) Di `pages/submission/form-publish.vue`: tampilkan info/pratinjau penandatangan, status/link TTE profil, dan QR/barcode (memuat nama, NIK/NIP, judul dokumen, dan link TTE) yang akan disematkan saat finalisasi menjadi PDF resmi.
-  - [ ] (**FR-29**) Di `pages/document/[id]/index.vue` dan `DocumentDataTable.vue` (`AppDownloadButton.vue`): arahkan tombol unduh ke endpoint download PDF resmi (`/document/:id/download`) dengan label jelas **Unduh PDF Resmi**, serta tampilkan informasi validasi barcode & link TTE di detail dokumen.
+  - [x] (**FR-25, FR-27, FR-28**) Di `pages/submission/form-publish.vue`: tampilkan info/pratinjau penandatangan, status/link TTE profil, dan QR/barcode (memuat nama, NIK/NIP, judul dokumen, dan link TTE) yang akan disematkan saat finalisasi menjadi PDF resmi.
+  - [x] (**FR-29**) Di `pages/document/[id]/index.vue` dan `DocumentDataTable.vue` (`AppDownloadButton.vue`): arahkan tombol unduh ke endpoint download PDF resmi (`/document/:id/download`) dengan label jelas **Unduh PDF Resmi**, serta tampilkan informasi validasi barcode & link TTE di detail dokumen.
 
 ### FR-26 — Pola Penomoran Surat & Penyesuaian Nomor (`Parsial`)
 - **Kondisi saat ini:** Input `No Surat*` di `pages/submission/form-publish.vue` diisi manual kosong.
 - **Perbaikan:**
-  - [ ] Tambah halaman/tab pengaturan **Pola Penomoran Surat** (`pages/setup/numbering.vue`, khusus Admin) untuk mengatur format pola & reset counter.
-  - [ ] Di `pages/submission/form-publish.vue`: panggil `GET /numbering/preview?type=...` untuk mengisi otomatis saran nomor surat yang tetap dapat diedit/disesuaikan oleh Admin/TU sebelum klik **Terbitkan**.
+  - [x] Tambah halaman/tab pengaturan **Pola Penomoran Surat** (`pages/setup/numbering.vue`, khusus Admin) untuk mengatur format pola & reset counter.
+  - [x] Di `pages/submission/form-publish.vue`: panggil `GET /numbering/preview?type=...` untuk mengisi otomatis saran nomor surat yang tetap dapat diedit/disesuaikan oleh Admin/TU sebelum klik **Terbitkan**.
 
 ### FR-30 — Admin Kelola Template Editable dengan Pembatasan Akses (`Parsial`)
 - **Kondisi saat ini:** Halaman `pages/setup/template.vue` sudah ada dan menunya hanya muncul jika `is_admin`, tetapi belum ada proteksi route level jika URL diakses langsung.

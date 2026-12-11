@@ -15,6 +15,7 @@ import group from './modules/group'
 import unit from './modules/unit'
 import user from './modules/user'
 import notification from './modules/notification'
+import numbering from './modules/numbering'
 import template from './modules/template'
 
 const store = new Store({
@@ -34,6 +35,7 @@ const store = new Store({
     unit,
     user,
     notification,
+    numbering,
     template,
   },
 })

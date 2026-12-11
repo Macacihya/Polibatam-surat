@@ -626,6 +626,18 @@ const submission = {
 
       try {
         const payload = context.state.form;
+        const publishData = {
+          title: payload.title,
+          type: payload.type,
+          code: payload.code,
+          date: payload.date,
+          users: payload.users || [],
+          units: payload.units || [],
+          groups: payload.groups || [],
+          filepath: Array.isArray(payload.filepath) && payload.filepath.length > 0
+            ? payload.filepath[0]
+            : (payload.filepath instanceof File ? payload.filepath : (payload.filepath || "")),
+        };
 
         const result = await axiosInstance({
           url: `/submission/publish/${submission_id}`,
@@ -633,16 +645,13 @@ const submission = {
           headers: {
             "Content-Type": "multipart/form-data",
           },
-          data: {
-            ...payload,
-            filepath: Array.isArray(payload.filepath) && payload.filepath.length > 0
-              ? payload.filepath[0]
-              : (payload.filepath instanceof File ? payload.filepath : payload.filepath),
-          },
+          data: publishData,
         });
 
         context.dispatch("GetReports");
-        toast.success(result.data.message || "Surat Keputusan berhasil diterbitkan");
+        toast.success(result.data.message || "Dokumen Resmi berhasil diterbitkan (PDF + QR/Barcode)", {
+          description: "Notifikasi penerbitan telah dikirim ke pengusul & penerima.",
+        });
 
         return true;
       } catch (error) {

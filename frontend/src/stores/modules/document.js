@@ -21,6 +21,7 @@ const document = {
       reports: false,
       report: false,
       form: false,
+      download: false,
     },
     table_options: {
       search: "",
@@ -250,6 +251,59 @@ const document = {
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "report",
+          value: false,
+        });
+      }
+    },
+    DownloadOfficialPdf: async (context, { id, filename } = {}) => {
+      if (!id) return false;
+      context.commit("SET_IS_LOADING", {
+        key: "download",
+        value: true,
+      });
+
+      try {
+        const response = await axiosInstance({
+          url: `/document/${id}/download`,
+          method: "GET",
+          responseType: "blob",
+        });
+
+        const disposition = response.headers?.["content-disposition"] || "";
+        const match = disposition.match(/filename="?([^"]+)"?/i);
+        const resolvedName = match?.[1] || `${filename || id}.pdf`;
+
+        const blob = new Blob([response.data], {
+          type: response.headers?.["content-type"] || "application/pdf",
+        });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", resolvedName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+
+        return true;
+      } catch (error) {
+        let msg = "Gagal mengunduh PDF resmi.";
+        if (error?.response?.data instanceof Blob) {
+          try {
+            const text = await error.response.data.text();
+            msg = JSON.parse(text)?.message || text || msg;
+          } catch {
+            // fallback
+          }
+        } else if (error?.response?.data?.message) {
+          msg = error.response.data.message;
+        }
+        toast.error(msg);
+
+        return false;
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "download",
           value: false,
         });
       }

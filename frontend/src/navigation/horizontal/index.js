@@ -41,6 +41,7 @@ export const getNavItems = () => {
         ...(admin ? [
           { title: 'Alur Verifikasi', to: 'setup-verification' },
           { title: 'Template Surat', to: 'setup-template' },
+          { title: 'Pola Penomoran', to: 'setup-numbering' },
           { title: 'Backup & Restore', to: 'setup-backup' },
         ] : []),
       ],
