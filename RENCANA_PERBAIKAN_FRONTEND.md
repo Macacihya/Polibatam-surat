@@ -65,22 +65,22 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-22 — Verifikator Menyetujui, Meminta Revisi, atau Menolak (`Parsial`)
 - **Kondisi saat ini:** `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` hanya menyediakan 2 tombol (`Setujui` dan `Tolak`).
 - **Perbaikan:**
-  - [ ] Tambah tombol/opsi **Minta Revisi** (`action = "REVISION"`) di `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` (dengan catatan revisi wajib).
-  - [ ] Bedakan tampilan status `REVISION` (mis. warna `warning` / label `Perlu Revisi`, masih bisa diedit & diajukan ulang di `form.vue`) vs `REJECTED` (warna `error` / label `Ditolak`, read-only permanen).
-  - [ ] Perbarui `ChipSubmissionStatus.vue` untuk mendukung status `REVISION`.
+  - [x] Tambah tombol/opsi **Minta Revisi** (`action = "REVISION"`) di `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` (dengan catatan revisi wajib).
+  - [x] Bedakan tampilan status `REVISION` (mis. warna `warning` / label `Perlu Revisi`, masih bisa diedit & diajukan ulang di `form.vue`) vs `REJECTED` (warna `error` / label `Ditolak`, read-only permanen).
+  - [x] Perbarui `ChipSubmissionStatus.vue` untuk mendukung status `REVISION`.
 
 ### FR-23 — Alur Verifikasi 3 Tahap, Anti-Bentrok & Transparansi Hover di Daftar Persetujuan (`Parsial`)
 - **Kondisi saat ini:** Label tahap di `VerificationStepper.vue` dan `setup/verification.vue` mengikuti konfigurasi stage default lama; halaman `pages/verification/index.vue` belum menampilkan preview progres persetujuan saat hover sebelum klik detail.
 - **Perbaikan:**
-  - [ ] Pastikan `VerificationStepper.vue`, `pages/verification/index.vue`, dan `pages/setup/verification.vue` menampilkan label tahap sesuai nama stage dari backend (`Atasan Langsung / Kepala Unit` → `Wakil Direktur` → `Direktur Polibatam`) dan tidak bergantung pada daftar tahap hardcoded di frontend.
-  - [ ] **Transparansi detail persetujuan (Hover):** Di `pages/verification/index.vue`, tambahkan `VTooltip` / `VMenu open-on-hover` pada baris/judul pengajuan (sebelum klik detail) yang menampilkan progres Tahap 1–3 (verifikator, status, tanggal disetujui, catatan, serta info ringkas unit/lampiran), beserta ikon info tap sebagai fallback untuk perangkat layar sentuh.
-  - [ ] **Anti-bentrok multi-verifikator:** Setelah aksi Setujui/Revisi/Tolak, langsung refresh antrean `GetApprovals` dan tampilkan pesan yang jelas jika tahap tersebut ternyata sudah diputuskan lebih dulu oleh verifikator lain di tahap yang sama.
+  - [x] Pastikan `VerificationStepper.vue`, `pages/verification/index.vue`, dan `pages/setup/verification.vue` menampilkan label tahap sesuai nama stage dari backend (`Atasan Langsung / Kepala Unit` → `Wakil Direktur` → `Direktur Polibatam`) dan tidak bergantung pada daftar tahap hardcoded di frontend.
+  - [x] **Transparansi detail persetujuan (Hover):** Di `pages/verification/index.vue`, tambahkan `VTooltip` / `VMenu open-on-hover` pada baris/judul pengajuan (sebelum klik detail) yang menampilkan progres Tahap 1–3 (verifikator, status, tanggal disetujui, catatan, serta info ringkas unit/lampiran), beserta ikon info tap sebagai fallback untuk perangkat layar sentuh.
+  - [x] **Anti-bentrok multi-verifikator:** Setelah aksi Setujui/Revisi/Tolak, langsung refresh antrean `GetApprovals` dan tampilkan pesan yang jelas jika tahap tersebut ternyata sudah diputuskan lebih dulu oleh verifikator lain di tahap yang sama.
 
 ### FR-24 — Notifikasi Email & Sembunyikan Notifikasi Terbaca dari Dropdown (`Backend-dominant + UI`)
 - **Catatan:** Pengiriman email dijalankan oleh backend; notifikasi in-app di dropdown (`NavBarNotifications.vue`) saat ini masih tetap tampil meski sudah diklik (`MarkRead`).
 - **Perbaikan:**
-  - [ ] Tampilkan informasi ringkas pada toast/alert setelah submit atau keputusan verifikasi (mis. *"Keputusan tersimpan dan notifikasi telah dikirim ke pihak terkait"*).
-  - [ ] **Sembunyikan setelah diklik:** Di `layouts/components/NavBarNotifications.vue` (dan/atau `stores/modules/notification.js`), saat notifikasi diklik tetap panggil `MarkRead` (`is_read = true` di DB tanpa `DELETE`), dan filter daftar dropdown agar hanya menampilkan item yang belum dibaca (`!n.isSeen`) sehingga item langsung hilang dari dropdown begitu diklik.
+  - [x] Tampilkan informasi ringkas pada toast/alert setelah submit atau keputusan verifikasi (mis. *"Keputusan tersimpan dan notifikasi telah dikirim ke pihak terkait"*).
+  - [x] **Sembunyikan setelah diklik:** Di `layouts/components/NavBarNotifications.vue` (dan/atau `stores/modules/notification.js`), saat notifikasi diklik tetap panggil `MarkRead` (`is_read = true` di DB tanpa `DELETE`), dan filter daftar dropdown agar hanya menampilkan item yang belum dibaca (`!n.isSeen`) sehingga item langsung hilang dari dropdown begitu diklik.
 
 ### FR-25, FR-27, FR-28, FR-29 — Finalisasi PDF, Profil & Link TTE, Barcode & Unduh PDF (`Parsial / Belum`)
 - **Kondisi saat ini:** Belum ada halaman profil pengguna untuk menyimpan link TTE masing-masing; `pages/submission/form-publish.vue` masih mengizinkan upload manual DOCX/PDF tanpa pratinjau barcode dan tanpa generasi PDF otomatis; `pages/document/[id]/index.vue` mengunduh file mentah `report.filepath`.

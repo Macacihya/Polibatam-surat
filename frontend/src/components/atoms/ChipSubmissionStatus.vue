@@ -29,6 +29,12 @@ const statuses = [
     icon: 'tabler-file-text',
     type: "POSTED",
     display: 'Diposting',
+    color: 'info',
+  },
+  {
+    icon: 'tabler-edit',
+    type: "REVISION",
+    display: 'Perlu Revisi',
     color: 'warning',
   },
   {

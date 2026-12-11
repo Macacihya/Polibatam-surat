@@ -69,10 +69,10 @@
       </div>
 
       <VCardText class="pt-6">
-        <!-- BANNER CATATAN PENOLAKAN (JIKA STATUS REJECTED) -->
+        <!-- BANNER PERLU REVISI (MASIH BISA DIEDIT & DIAJUKAN ULANG) -->
         <VAlert
-          v-if="status === 'REJECTED' && rejectRemarks"
-          type="error"
+          v-if="status === 'REVISION'"
+          type="warning"
           variant="tonal"
           prominent
           class="mb-6"
@@ -80,18 +80,45 @@
         >
           <template #title>
             <div class="font-weight-bold">
-              Pengajuan Ditolak oleh Verifikator
+              Pengajuan Perlu Revisi dari Verifikator
             </div>
           </template>
-          <div class="text-body-2 mt-1">
-            <strong>Catatan Verifikator:</strong> {{ rejectRemarks }}
+          <div
+            v-if="rejectRemarks"
+            class="text-body-2 mt-1"
+          >
+            <strong>Catatan Revisi:</strong> {{ rejectRemarks }}
           </div>
           <div class="text-caption mt-2">
             Silakan perbaiki naskah dokumen Word atau informasi pengajuan di bawah ini, lalu klik tombol <strong>Ajukan</strong> untuk verifikasi ulang.
           </div>
         </VAlert>
 
-        <!-- BANNER STATUS POSTED/APPROVED (READ ONLY) -->
+        <!-- BANNER STATUS DITOLAK PERMANEN (READ ONLY) -->
+        <VAlert
+          v-else-if="status === 'REJECTED'"
+          type="error"
+          variant="tonal"
+          prominent
+          class="mb-6"
+        >
+          <template #title>
+            <div class="font-weight-bold">
+              Pengajuan Ditolak Permanen oleh Verifikator (Hanya Baca)
+            </div>
+          </template>
+          <div
+            v-if="rejectRemarks"
+            class="text-body-2 mt-1"
+          >
+            <strong>Alasan Penolakan:</strong> {{ rejectRemarks }}
+          </div>
+          <div class="text-caption mt-2">
+            Pengajuan yang sudah ditolak permanen tidak dapat diubah atau diajukan ulang.
+          </div>
+        </VAlert>
+
+        <!-- BANNER STATUS POSTED/APPROVED/PUBLISHED (READ ONLY) -->
         <VAlert
           v-else-if="isReadonlyMode"
           type="info"
@@ -495,11 +522,11 @@ const loadingContent = ref(false)
 
 const handleClose = () => router.push('/submission')
 
-// Readonly condition: if submission is loaded and not DRAFT and not REJECTED
+// Readonly condition: hanya DRAFT dan REVISION yang dapat diedit; REJECTED bersifat read-only permanen
 const isReadonlyMode = computed(() => {
   if (!submission_id.value) return false
   const s = store.state.submission.form.status
-  return s && s !== 'DRAFT' && s !== 'REJECTED'
+  return s && s !== 'DRAFT' && s !== 'REVISION'
 })
 
 const status = computed({
@@ -512,8 +539,9 @@ const rejectRemarks = computed(() => store.state.submission.form.reject_remarks 
 const statusColor = computed(() => {
   switch (status.value) {
     case 'DRAFT': return 'secondary'
-    case 'POSTED': return 'warning'
-    case 'APPROVED': return 'info'
+    case 'POSTED': return 'info'
+    case 'REVISION': return 'warning'
+    case 'APPROVED': return 'success'
     case 'PUBLISHED': return 'success'
     case 'REJECTED': return 'error'
     default: return 'primary'
@@ -524,6 +552,7 @@ const statusText = computed(() => {
   switch (status.value) {
     case 'DRAFT': return 'Draf'
     case 'POSTED': return 'Menunggu Verifikasi'
+    case 'REVISION': return 'Perlu Revisi'
     case 'APPROVED': return 'Disetujui'
     case 'PUBLISHED': return 'Diterbitkan'
     case 'REJECTED': return 'Ditolak'

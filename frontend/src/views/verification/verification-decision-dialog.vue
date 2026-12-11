@@ -1,26 +1,66 @@
 <script setup>
 const props = defineProps({
   isDialogVisible: { type: Boolean, required: true },
-  mode: { type: String, default: 'approve' }, // 'approve' | 'reject'
+  mode: { type: String, default: 'approve' }, // 'approve' | 'revision' | 'reject'
   submission: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:isDialogVisible'])
+const emit = defineEmits(['update:isDialogVisible', 'decided'])
 
 const store = useVuex()
 const remarks = ref('')
 const loading = computed(() => store.state.verification.loading.action)
 const isReject = computed(() => props.mode === 'reject')
+const isRevision = computed(() => props.mode === 'revision')
 
-// Alasan wajib saat menolak, opsional saat menyetujui
-const remarksRules = computed(() => isReject.value
-  ? [v => !!v?.trim() || 'Alasan penolakan wajib diisi']
-  : [])
+const dialogMeta = computed(() => {
+  if (isRevision.value) {
+    return {
+      title: 'Minta Revisi Surat',
+      description: 'Surat akan dikembalikan ke pengusul dengan status Perlu Revisi agar dapat diperbaiki dan diajukan kembali.',
+      label: 'Catatan revisi yang harus diperbaiki*',
+      placeholder: 'Tuliskan bagian dokumen atau data yang perlu diperbaiki pengusul...',
+      btnText: 'Kirim Permintaan Revisi',
+      color: 'warning',
+      icon: 'tabler-edit',
+    }
+  }
+  if (isReject.value) {
+    return {
+      title: 'Tolak Permanen Surat',
+      description: 'Surat akan ditandai Ditolak secara permanen oleh verifikator dan tidak dapat diajukan ulang.',
+      label: 'Alasan penolakan*',
+      placeholder: 'Tuliskan alasan penolakan surat...',
+      btnText: 'Tolak Permanen',
+      color: 'error',
+      icon: 'tabler-x',
+    }
+  }
+  return {
+    title: 'Setujui Surat',
+    description: 'Surat akan diteruskan ke tahap berikutnya (atau selesai jika ini tahap terakhir).',
+    label: 'Catatan persetujuan (opsional)',
+    placeholder: 'Tambahkan catatan jika diperlukan...',
+    btnText: 'Setujui',
+    color: 'success',
+    icon: 'tabler-check',
+  }
+})
+
+// Catatan wajib saat meminta revisi atau menolak, opsional saat menyetujui
+const remarksRules = computed(() => {
+  if (isRevision.value) return [v => !!v?.trim() || 'Catatan revisi wajib diisi']
+  if (isReject.value) return [v => !!v?.trim() || 'Alasan penolakan wajib diisi']
+  return []
+})
 
 const formRef = ref(null)
 
 watch(() => props.isDialogVisible, visible => {
-  if (visible) remarks.value = ''
+  if (visible) {
+    remarks.value = ''
+    formRef.value?.resetValidation()
+  }
 })
 
 const handleSubmit = async () => {
@@ -31,9 +71,16 @@ const handleSubmit = async () => {
     id: props.submission.id,
     decision: props.mode,
     remarks: remarks.value.trim(),
+    stage: props.submission?.current_stage,
   })
 
-  if (done) emit('update:isDialogVisible', false)
+  if (done) {
+    emit('decided', props.mode)
+  }
+  // Tutup dialog juga bila ternyata sudah diputuskan verifikator lain agar user melihat daftar terbaru
+  if (done || store.state.verification.lastConflict) {
+    emit('update:isDialogVisible', false)
+  }
 }
 </script>
 
@@ -48,19 +95,14 @@ const handleSubmit = async () => {
     <VCard class="px-2 py-5">
       <VCardText class="pt-3">
         <h6 class="text-lg font-weight-medium mb-2">
-          {{ isReject ? 'Tolak Surat' : 'Setujui Surat' }}
+          {{ dialogMeta.title }}
         </h6>
 
         <p class="mb-1 text-medium-emphasis">
           {{ submission?.title }}
         </p>
         <p class="mb-5">
-          <template v-if="isReject">
-            Surat akan dikembalikan ke pemohon beserta catatan di bawah.
-          </template>
-          <template v-else>
-            Surat akan diteruskan ke tahap berikutnya (atau selesai jika ini tahap terakhir).
-          </template>
+          {{ dialogMeta.description }}
         </p>
 
         <VForm
@@ -70,7 +112,8 @@ const handleSubmit = async () => {
         >
           <AppTextarea
             v-model="remarks"
-            :label="isReject ? 'Alasan penolakan' : 'Catatan (opsional)'"
+            :label="dialogMeta.label"
+            :placeholder="dialogMeta.placeholder"
             :rules="remarksRules"
             class="mb-4"
           />
@@ -79,6 +122,7 @@ const handleSubmit = async () => {
             <VBtn
               color="secondary"
               variant="tonal"
+              :disabled="loading"
               @click="emit('update:isDialogVisible', false)"
             >
               Batal
@@ -86,13 +130,13 @@ const handleSubmit = async () => {
 
             <VBtn
               type="submit"
-              :color="isReject ? 'error' : 'success'"
+              :color="dialogMeta.color"
               :loading="loading"
             >
-              {{ isReject ? 'Tolak' : 'Setujui' }}
+              {{ dialogMeta.btnText }}
               <VIcon
                 end
-                :icon="isReject ? 'tabler-x' : 'tabler-check'"
+                :icon="dialogMeta.icon"
               />
             </VBtn>
           </div>

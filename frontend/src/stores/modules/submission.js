@@ -401,7 +401,13 @@ const submission = {
         });
 
         context.dispatch("GetReports");
-        toast.success(result.data.message || "Pengajuan berhasil disimpan");
+        if (payload.status === "POSTED") {
+          toast.success(result.data.message || "Pengajuan berhasil dikirim", {
+            description: "Notifikasi telah dikirim ke verifikator tahap terkait.",
+          });
+        } else {
+          toast.success(result.data.message || "Pengajuan berhasil disimpan sebagai draf");
+        }
 
         return result.data.data || true;
       } catch (error) {
@@ -533,7 +539,13 @@ const submission = {
         });
 
         context.dispatch("GetReports");
-        toast.success(result.data.message || "Pengajuan berhasil diperbarui");
+        if (payload.status === "POSTED") {
+          toast.success(result.data.message || "Pengajuan berhasil dikirim", {
+            description: "Notifikasi telah dikirim ke verifikator tahap terkait.",
+          });
+        } else {
+          toast.success(result.data.message || "Pengajuan berhasil diperbarui");
+        }
 
         return result.data.data || true;
       } catch (error) {
@@ -591,7 +603,9 @@ const submission = {
         });
 
         context.dispatch("GetReports");
-        toast.success(result.data.message || "Status pengajuan berhasil diperbarui");
+        toast.success(result.data.message || "Status pengajuan berhasil diperbarui", {
+          description: "Notifikasi telah dikirim ke pihak terkait.",
+        });
 
         return true;
       } catch (error) {

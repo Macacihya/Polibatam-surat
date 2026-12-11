@@ -1,8 +1,43 @@
 <template>
   <div>
-    <!-- BANNER CATATAN PENOLAKAN -->
+    <!-- BANNER CATATAN REVISI / PENOLAKAN -->
     <div
-      v-if="submission?.status === 'REJECTED' && (rejectRemarks || submission?.logs?.[0]?.reject_remarks)"
+      v-if="submission?.status === 'REVISION'"
+      class="mb-5"
+    >
+      <VAlert
+        type="warning"
+        variant="tonal"
+        prominent
+      >
+        <div class="d-flex align-center justify-space-between flex-wrap gap-3">
+          <div>
+            <div class="font-weight-bold text-subtitle-1">
+              Pengajuan Perlu Revisi dari Verifikator
+            </div>
+            <div
+              v-if="revisionRemarks"
+              class="text-body-2 mt-1"
+            >
+              <strong>Catatan Revisi:</strong> {{ revisionRemarks }}
+            </div>
+          </div>
+          <VBtn
+            v-if="canEditSubmission"
+            color="warning"
+            variant="flat"
+            size="small"
+            prepend-icon="tabler-edit"
+            :to="`/submission/form?submission_id=${submission.id}`"
+          >
+            Perbaiki &amp; Ajukan Ulang
+          </VBtn>
+        </div>
+      </VAlert>
+    </div>
+
+    <div
+      v-else-if="submission?.status === 'REJECTED'"
       class="mb-5"
     >
       <VAlert
@@ -11,10 +46,13 @@
         prominent
       >
         <template #title>
-          <span class="font-weight-bold">Pengajuan Ditolak oleh Verifikator</span>
+          <span class="font-weight-bold">Pengajuan Ditolak Permanen oleh Verifikator</span>
         </template>
-        <div class="text-body-2 mt-1">
-          <strong>Catatan:</strong> {{ rejectRemarks || submission?.logs?.[0]?.reject_remarks }}
+        <div
+          v-if="rejectRemarks || submission?.logs?.[0]?.reject_remarks"
+          class="text-body-2 mt-1"
+        >
+          <strong>Alasan Penolakan:</strong> {{ rejectRemarks || submission?.logs?.[0]?.reject_remarks }}
         </div>
       </VAlert>
     </div>
@@ -28,7 +66,7 @@
         <VCard
           :loading="tracking_loading"
           title="Progres Alur Verifikasi Berantai"
-          subtitle="Pantau tahap peninjauan naskah surat oleh Urusan Administrasi, Wakil Direktur, dan Direktur"
+          :subtitle="trackingSubtitle"
         >
           <VCardText>
             <VerificationStepper :steps="tracking.steps" />
@@ -79,8 +117,19 @@
                 </VCardSubtitle>
               </div>
 
-              <!-- ACTION BUTTONS: KEMBALI & (SETUJUI / TOLAK UNTUK VERIFIKATOR AKTIF) -->
+              <!-- ACTION BUTTONS: KEMBALI, EDIT (DRAFT/REVISION), & (SETUJUI / MINTA REVISI / TOLAK UNTUK VERIFIKATOR AKTIF) -->
               <div class="d-flex align-center gap-2 flex-wrap">
+                <VBtn
+                  v-if="canEditSubmission"
+                  color="warning"
+                  variant="tonal"
+                  size="small"
+                  prepend-icon="tabler-pencil"
+                  :to="`/submission/form?submission_id=${submission.id}`"
+                >
+                  Edit
+                </VBtn>
+
                 <template v-if="canVerify">
                   <VBtn
                     color="error"
@@ -94,6 +143,20 @@
                       size="18"
                     />
                     Tolak
+                  </VBtn>
+
+                  <VBtn
+                    color="warning"
+                    variant="tonal"
+                    size="small"
+                    @click="openDecision('revision')"
+                  >
+                    <VIcon
+                      icon="tabler-edit"
+                      start
+                      size="18"
+                    />
+                    Minta Revisi
                   </VBtn>
 
                   <VBtn
@@ -535,7 +598,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
-import { formatCalendar, formatTanggal, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
+import { formatCalendar, formatTanggal, getCurrentUser, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
 import VerificationDecisionDialog from '@/views/verification/verification-decision-dialog.vue'
 
@@ -616,6 +679,29 @@ const documentVersions = computed(() => {
 
 const rejectRemarks = computed(() => {
   return submission.value?.logs?.find(l => l.status === 'REJECTED')?.reject_remarks || ''
+})
+
+const revisionRemarks = computed(() => {
+  return submission.value?.logs?.find(l => l.status === 'REVISION')?.reject_remarks || ''
+})
+
+const trackingSubtitle = computed(() => {
+  const steps = tracking.value?.steps || []
+  if (steps.length > 0) {
+    return `Tahapan: ${steps.map(s => s.name).join(' → ')}`
+  }
+
+  return 'Pantau tahap peninjauan naskah surat secara berantai'
+})
+
+const canEditSubmission = computed(() => {
+  if (!submission.value) return false
+  if (!['DRAFT', 'REVISION'].includes(submission.value.status)) return false
+  if (isAdmin()) return true
+  const me = getCurrentUser()
+  if (!me) return false
+
+  return submission.value.creator_id === me.id || submission.value.creator?.nip === me.nip
 })
 
 // Active verifier authorization check

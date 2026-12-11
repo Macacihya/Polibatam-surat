@@ -32,10 +32,14 @@ const verification = {
 
     // Sisi pemohon: progres satu surat
     tracking: null,
+    lastConflict: null,
   },
   mutations: {
     SET_IS_LOADING(state, { key, value }) {
       state.loading[key] = value;
+    },
+    SET_LAST_CONFLICT(state, payload) {
+      state.lastConflict = payload;
     },
     SET_STAGES(state, payload) {
       state.stages = payload;
@@ -160,22 +164,47 @@ const verification = {
         context.commit("SET_IS_LOADING", { key: "approvals", value: false });
       }
     },
-    Decide: async (context, { id, decision, remarks }) => {
+    Decide: async (context, { id, decision, remarks, stage }) => {
       context.commit("SET_IS_LOADING", { key: "action", value: true });
+      context.commit("SET_LAST_CONFLICT", null);
 
       try {
         const result = await call({
-          url: `/verification/approvals/${id}/${decision}`, // decision: "approve" | "reject"
+          url: `/verification/approvals/${id}/${decision}`, // decision: "approve" | "revision" | "reject"
           method: "PUT",
-          data: { remarks },
+          data: {
+            remarks,
+            ...(stage !== undefined && stage !== null ? { stage } : {}),
+          },
         });
 
-        toast.success(result.data.message);
-        await context.dispatch("GetApprovals");
+        toast.success(result.data?.message || "Keputusan tersimpan.", {
+          description: "Notifikasi telah dikirim ke pihak terkait.",
+        });
+        if (context.state.approvals_stage) {
+          await context.dispatch("GetApprovals");
+        }
 
         return true;
       } catch (error) {
-        toast.error(errorMessage(error));
+        const msg = errorMessage(error);
+        const isConflict = /sudah diputuskan|sudah berubah|berstatus/i.test(msg);
+
+        if (isConflict) {
+          context.commit("SET_LAST_CONFLICT", msg);
+          toast.warning("Antrean Diperbarui", {
+            description: `${msg} Daftar persetujuan telah disegarkan.`,
+            duration: 6000,
+          });
+        } else {
+          toast.error(msg);
+        }
+
+        if (context.state.approvals_stage) {
+          await context.dispatch("GetApprovals");
+        }
+
+        return false;
       } finally {
         context.commit("SET_IS_LOADING", { key: "action", value: false });
       }

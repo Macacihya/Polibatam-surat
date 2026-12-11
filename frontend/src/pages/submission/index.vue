@@ -304,7 +304,7 @@ const computedMoreList = computed(() => {
       title: 'Edit',
       prependIcon: 'tabler-pencil',
       to: `/submission/form?submission_id=${item.id}`,
-      hidden: !['DRAFT', 'REVISION', 'REJECTED'].includes(item.status) || !canModify(item),
+      hidden: !['DRAFT', 'REVISION'].includes(item.status) || !canModify(item),
     },
     {
       title: 'Posting Pengajuan',
