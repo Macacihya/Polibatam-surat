@@ -7,24 +7,39 @@
       <VDivider />
 
       <VCardText>
-        <div class="d-flex align-center justify-end flex-wrap gap-4">
+        <div class="d-flex align-center justify-end flex-wrap gap-3">
           <div style="inline-size: 20rem;">
             <AppTextField
               v-model="table_options.search"
               density="compact"
               placeholder="Search ..."
               append-inner-icon="tabler-search"
-              @update:model-value="() => refetch()"
+              clearable
+              @update:model-value="onSearch"
             />
           </div>
-          <div>
+          <div
+            v-if="isAdmin()"
+            class="d-flex align-center flex-wrap gap-3"
+          >
             <VBtn
               color="primary"
+              @click="openCreateModal"
+            >
+              <VIcon
+                icon="tabler-plus"
+                start
+              />
+              Tambah Unit
+            </VBtn>
+            <VBtn
+              color="primary"
+              variant="tonal"
               :loading="is_generate"
               @click="onGenerate"
             >
               <VIcon
-                icon="tabler-user-plus"
+                icon="tabler-refresh"
                 start
               />
               Generate Unit
@@ -46,21 +61,123 @@
           :loading="loading"
           :search="table_options.search"
           @update:options="refetch"
-        />
+        >
+          <template #[`item.leader`]="{ item }">
+            <div v-if="item.leader">
+              <div class="font-weight-medium">
+                {{ [item.leader.gelar_dpn, item.leader.nama, item.leader.gelar_blk].filter(Boolean).join(' ') }}
+              </div>
+              <div class="text-caption text-medium-emphasis">
+                NIP: {{ item.leader.nip }}
+              </div>
+            </div>
+            <span
+              v-else
+              class="text-caption text-disabled"
+            >
+              Belum ditentukan
+            </span>
+          </template>
+
+          <template #item.actions="{ item }">
+            <div
+              v-if="isAdmin()"
+              class="d-flex justify-end align-center gap-1"
+            >
+              <IconBtn
+                size="small"
+                color="primary"
+                @click="openEditModal(item)"
+              >
+                <VIcon icon="tabler-pencil" />
+                <VTooltip
+                  activator="parent"
+                  location="top"
+                >
+                  Edit Unit
+                </VTooltip>
+              </IconBtn>
+
+              <IconBtn
+                size="small"
+                color="error"
+                @click="handleDelete(item)"
+              >
+                <VIcon icon="tabler-trash" />
+                <VTooltip
+                  activator="parent"
+                  location="top"
+                >
+                  Hapus Unit
+                </VTooltip>
+              </IconBtn>
+            </div>
+          </template>
+        </VDataTableServer>
       </VCardText>
     </VCard>
+
+    <UnitFormModal
+      :is-open="modalForm"
+      :unit-data="selectedUnit"
+      @handle-close="handleModalForm"
+    />
   </div>
 </template>
 
 <script setup>
-const store = useVuex()
+import { isAdmin } from '@/utils/utils'
+import UnitFormModal from '@/views/unit/unit-form-modal.vue'
+import Swal from 'sweetalert2'
 
-const headers = ref([
-  { sortable: false, title: "Unit", value: "name" },
+const store = useVuex()
+const modalForm = ref(false)
+const selectedUnit = ref(null)
+
+const headers = computed(() => [
+  { sortable: false, title: "Nama Unit", value: "name" },
+  { sortable: false, title: "Kepala Unit", value: "leader" },
+  ...(isAdmin() ? [{ sortable: false, title: "Aksi", value: "actions", align: "end" }] : []),
 ])
+
+const openCreateModal = () => {
+  selectedUnit.value = null
+  modalForm.value = true
+}
+
+const openEditModal = item => {
+  selectedUnit.value = { ...item }
+  modalForm.value = true
+}
+
+const handleModalForm = value => {
+  modalForm.value = Boolean(value)
+  if (!value) selectedUnit.value = null
+}
+
+const handleDelete = item => {
+  Swal.fire({
+    title: 'Hapus Unit Kerja?',
+    text: `Apakah Anda yakin ingin menghapus unit "${item.name}"?`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Hapus',
+    cancelButtonText: 'Batal',
+  }).then(result => {
+    if (result.isConfirmed) {
+      store.dispatch('unit/DeleteUnit', item.id)
+    }
+  })
+}
 
 const onGenerate = () => {
   store.dispatch('unit/Generate')
+}
+
+const onSearch = () => {
+  if (table_options.value.page !== 1) {
+    table_options.value = { page: 1 }
+  }
 }
 
 const loading = computed(() => store.state.unit.loading.reports)

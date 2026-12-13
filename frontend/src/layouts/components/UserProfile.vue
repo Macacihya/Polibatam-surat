@@ -14,7 +14,7 @@
           {{ user?.nama?.toLowerCase().replace(/\b\w/g, l => l.toUpperCase()) }}
         </p>
         <p class="text-body-2 mb-0">
-          {{ user?.is_admin ? 'Admin' : 'Pegawai' }}
+          {{ getRoleMeta(user).label }}
         </p>
       </div>
 

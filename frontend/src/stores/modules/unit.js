@@ -1,6 +1,8 @@
 import axiosInstance from '@/utils/axios'
 import { toast } from 'vue-sonner'
 
+const getErrMsg = (error, fallback) => error?.response?.data?.message || error?.message || fallback
+
 const unit = {
   namespaced: true,
   state: {
@@ -8,11 +10,13 @@ const unit = {
       reports: false,
       report: false,
       generate: false,
+      form: false,
+      delete: false,
     },
     table_options: {
       search: "",
       page: 1,
-      page_size: 5,
+      page_size: 10,
       total_items: 0,
       total_pages: 0,
     },
@@ -60,7 +64,7 @@ const unit = {
           total_pages: result.data.pagination.total_pages,
         })
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, "Gagal memuat data unit."))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "reports",
@@ -82,10 +86,93 @@ const unit = {
 
         context.commit("SET_REPORT", result.data.data)
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, "Gagal memuat detail unit."))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "report",
+          value: false,
+        })
+      }
+    },
+    CreateUnit: async (context, payload) => {
+      context.commit("SET_IS_LOADING", {
+        key: "form",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/unit`,
+          method: "POST",
+          data: payload,
+        })
+
+        toast.success(result.data?.message || "Unit berhasil ditambahkan.")
+        await context.dispatch("GetReports")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal menambahkan unit."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        })
+      }
+    },
+    UpdateUnit: async (context, { id, data }) => {
+      context.commit("SET_IS_LOADING", {
+        key: "form",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/unit/${id}`,
+          method: "PUT",
+          data,
+        })
+
+        toast.success(result.data?.message || "Unit berhasil diperbarui.")
+        await context.dispatch("GetReports")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal memperbarui unit."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        })
+      }
+    },
+    DeleteUnit: async (context, id) => {
+      context.commit("SET_IS_LOADING", {
+        key: "delete",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/unit/${id}`,
+          method: "DELETE",
+        })
+
+        toast.success(result.data?.message || "Unit berhasil dihapus.")
+        await context.dispatch("GetReports")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal menghapus unit."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "delete",
           value: false,
         })
       }
@@ -103,10 +190,10 @@ const unit = {
         })
 
         toast.success("Data generated successfully")
-        context.dispatch("GetReports")
+        await context.dispatch("GetReports")
 
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, "Gagal generate data unit."))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "generate",

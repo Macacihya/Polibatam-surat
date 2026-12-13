@@ -18,7 +18,7 @@
 
       <VDivider />
 
-      <VCardText v-if="isAdmin()">
+      <VCardText v-if="hasRole('ADMIN', 'STAFF_TU')">
         <VTabs v-model="activeTab">
           <VTab
             v-for="(tab, index) in tabs"
@@ -211,13 +211,13 @@ const computedMoreList = computed(() => {
       title: 'Proses Verifikasi',
       prependIcon: 'tabler-file-check',
       to: '/verification',
-      hidden: item.status !== 'POSTED',
+      hidden: item.status !== 'POSTED' || !isVerifier(),
     },
     {
       title: 'Terbitkan Dokumen',
       prependIcon: 'tabler-archive',
       to: `/submission/form-publish?submission_id=${item.id}`,
-      hidden: item.status !== 'APPROVED' || !isAdmin(),
+      hidden: item.status !== 'APPROVED' || !hasRole('ADMIN', 'STAFF_TU'),
     },
     {
       title: 'Tolak Pengajuan',

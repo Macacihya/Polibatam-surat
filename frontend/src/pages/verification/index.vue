@@ -130,7 +130,7 @@ const route = useRoute()
 const myStages = getVerifierStages()
 const initialStage = Number(route.query.stage)
 
-const activeStage = ref(myStages.includes(initialStage) ? initialStage : myStages[0])
+const activeStage = ref(myStages.includes(initialStage) ? initialStage : (myStages[0] || 1))
 
 const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
@@ -169,8 +169,8 @@ const openDecision = (item, mode) => {
 }
 
 onMounted(() => {
-  // Menu ini hanya untuk akun yang terdaftar sebagai verifikator aktif
-  if (!isVerifier()) return router.replace('/')
+  // Menu ini hanya untuk akun yang terdaftar sebagai verifikator / pimpinan / admin
+  if (!isVerifier()) return router.replace('/403')
   table_options.value = { search: '', page: 1 }
   refetch()
 })

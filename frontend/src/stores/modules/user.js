@@ -1,5 +1,8 @@
 import axiosInstance from '@/utils/axios'
+import { getCurrentUser } from '@/utils/utils'
 import { toast } from 'vue-sonner'
+
+const getErrMsg = (error, fallback) => error?.response?.data?.message || error?.message || fallback
 
 const user = {
   namespaced: true,
@@ -8,12 +11,14 @@ const user = {
       reports: false,
       report: false,
       generate: false,
-      toggle_admin: false,
+      form: false,
+      delete: false,
+      update_role: false,
     },
     table_options: {
       search: "",
       page: 1,
-      page_size: 5,
+      page_size: 10,
       total_items: 0,
       total_pages: 0,
     },
@@ -61,7 +66,7 @@ const user = {
           total_pages: result.data.pagination.total_pages,
         })
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, 'Gagal memuat data pegawai'))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "reports",
@@ -92,7 +97,7 @@ const user = {
 
         context.commit("SET_REPORT", data)
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, 'Gagal memuat detail pegawai'))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "report",
@@ -100,9 +105,97 @@ const user = {
         })
       }
     },
-    ToggleRole: async (context, nip) => {
+    CreateUser: async (context, payload) => {
       context.commit("SET_IS_LOADING", {
-        key: "toggle_admin",
+        key: "form",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/user`,
+          method: "POST",
+          data: payload,
+        })
+
+        toast.success(result.data.message || "Pengguna berhasil ditambahkan.")
+        await context.dispatch("GetReports")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal menambahkan pengguna."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        })
+      }
+    },
+    UpdateUser: async (context, { id, data }) => {
+      context.commit("SET_IS_LOADING", {
+        key: "form",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/user/${id}`,
+          method: "PUT",
+          data,
+        })
+
+        toast.success(result.data.message || "Data pengguna berhasil diperbarui.")
+        await context.dispatch("GetReports")
+
+        const me = getCurrentUser()
+        if (me && (me.id === id || me.nip === id)) {
+          context.dispatch("app/fetchProfile", null, { root: true })
+        }
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal memperbarui data pengguna."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        })
+      }
+    },
+    DeleteUser: async (context, id) => {
+      context.commit("SET_IS_LOADING", {
+        key: "delete",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/user/${id}`,
+          method: "DELETE",
+        })
+
+        toast.success(result.data.message || "Pengguna berhasil dinonaktifkan/dihapus.")
+        await context.dispatch("GetReports")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal menghapus pengguna."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "delete",
+          value: false,
+        })
+      }
+    },
+    UpdateRole: async (context, { nip, role }) => {
+      context.commit("SET_IS_LOADING", {
+        key: "update_role",
         value: true,
       })
 
@@ -110,17 +203,25 @@ const user = {
         const result = await axiosInstance({
           url: `/user/role/${nip}`,
           method: "PUT",
+          data: { role },
         })
 
-        toast.success(result.data.message)
-        context.dispatch("GetReports")
+        toast.success(result.data.message || "Role pengguna berhasil diperbarui.")
+        await context.dispatch("GetReports")
+
+        const me = getCurrentUser()
+        if (me && (me.nip === nip || me.id === nip)) {
+          context.dispatch("app/fetchProfile", null, { root: true })
+        }
 
         return true
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, "Gagal memperbarui role pengguna."))
+
+        return false
       } finally {
         context.commit("SET_IS_LOADING", {
-          key: "toggle_admin",
+          key: "update_role",
           value: false,
         })
       }
@@ -138,9 +239,9 @@ const user = {
         })
 
         toast.success("Data generated successfully")
-
+        await context.dispatch("GetReports")
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(getErrMsg(error, "Gagal sinkronisasi data pegawai."))
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "generate",

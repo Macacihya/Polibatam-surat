@@ -134,7 +134,7 @@
               <AppSelect
                 v-model="type"
                 label="Jenis Surat*"
-                :items="['SK Honor', 'SK Non-Honor', 'Perdir']"
+                :items="documentTypeOptions"
                 placeholder="Pilih jenis surat"
                 :rules="[requiredValidator]"
                 :disabled="isReadonlyMode"
@@ -482,6 +482,22 @@ const type = computed({
   set: value => store.commit('submission/SET_FORM', { key: 'type', value }),
 })
 
+const documentTypeOptions = computed(() => {
+  const active = (store.state.documentType?.activeItems || [])
+    .map(item => item.name)
+    .filter(Boolean)
+
+  const base = active.length > 0
+    ? active
+    : ['SK Honor', 'SK Non-Honor', 'Perdir', 'Surat Tugas', 'Surat Keputusan']
+
+  if (type.value && !base.includes(type.value)) {
+    return [...base, type.value]
+  }
+
+  return base
+})
+
 const pickup_plan = computed({
   get: () => store.state.submission.form.pickup_plan,
   set: value => store.commit('submission/SET_FORM', { key: 'pickup_plan', value }),
@@ -733,7 +749,10 @@ const executeSubmit = async () => {
 }
 
 onMounted(async () => {
-  await loadTemplatesList()
+  await Promise.all([
+    store.dispatch('documentType/FetchActiveDocumentTypes'),
+    loadTemplatesList(),
+  ])
 
   if (submission_id.value) {
     const data = await store.dispatch('submission/SetFormUpdate', submission_id.value)

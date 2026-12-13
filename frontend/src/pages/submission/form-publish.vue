@@ -219,6 +219,10 @@ const handleSubmit = async () => {
 }
 
 onMounted(async () => {
+  if (!hasRole('ADMIN', 'STAFF_TU')) {
+    return router.replace('/403')
+  }
+
   if (submission_id.value) {
     try {
       const data = await store.dispatch('submission/SetFormUpdate', submission_id.value)

@@ -1,6 +1,14 @@
 import axiosInstance from "@/utils/axios";
 import { toast } from "vue-sonner";
 
+const getTemplateErrMsg = (error, fallback) => {
+  if (error?.response?.status === 403) {
+    return error.response?.data?.message || "Akses ditolak (403): Hanya Admin yang diizinkan mengelola template.";
+  }
+
+  return error?.response?.data?.message || error?.message || fallback;
+};
+
 const template = {
   namespaced: true,
   state: {
@@ -51,7 +59,7 @@ const template = {
         context.commit("SET_TEMPLATES", result.data.data || []);
         return result.data.data;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal mengambil daftar template");
+        toast.error(getTemplateErrMsg(error, "Gagal mengambil daftar template"));
       } finally {
         context.commit("SET_IS_LOADING", { key: "templates", value: false });
       }
@@ -69,7 +77,7 @@ const template = {
         context.commit("SET_TEMPLATE", result.data.data);
         return result.data.data;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal mengambil detail template");
+        toast.error(getTemplateErrMsg(error, "Gagal mengambil detail template"));
       } finally {
         context.commit("SET_IS_LOADING", { key: "template", value: false });
       }
@@ -92,7 +100,7 @@ const template = {
         await context.dispatch("GetTemplates");
         return true;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal membuat template");
+        toast.error(getTemplateErrMsg(error, "Gagal membuat template"));
         return false;
       } finally {
         context.commit("SET_IS_LOADING", { key: "action", value: false });
@@ -114,7 +122,7 @@ const template = {
         await context.dispatch("GetTemplates");
         return true;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal memperbarui template");
+        toast.error(getTemplateErrMsg(error, "Gagal memperbarui template"));
         return false;
       } finally {
         context.commit("SET_IS_LOADING", { key: "action", value: false });
@@ -133,7 +141,8 @@ const template = {
         await context.dispatch("GetTemplates");
         return true;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal mengubah status template");
+        toast.error(getTemplateErrMsg(error, "Gagal mengubah status template"));
+        await context.dispatch("GetTemplates");
         return false;
       }
     },
@@ -151,7 +160,7 @@ const template = {
         await context.dispatch("GetTemplates");
         return true;
       } catch (error) {
-        toast.error(error.response?.data?.message || "Gagal menghapus template");
+        toast.error(getTemplateErrMsg(error, "Gagal menghapus template"));
         return false;
       } finally {
         context.commit("SET_IS_LOADING", { key: "action", value: false });

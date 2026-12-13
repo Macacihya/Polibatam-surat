@@ -14,6 +14,10 @@ declare global {
   const SUBMISSION_STATUSES: typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']
   const SwalDelete: typeof import('./src/utils/sweetalert.js')['SwalDelete']
   const SwalUpdateStatus: typeof import('./src/utils/sweetalert.js')['SwalUpdateStatus']
+  const USER_ROLE: typeof import('./src/utils/utils.js')['USER_ROLE']
+  const USER_ROLES: typeof import('./src/utils/utils.js')['USER_ROLES']
+  const USER_ROLE_META: typeof import('./src/utils/utils.js')['USER_ROLE_META']
+  const USER_ROLE_OPTIONS: typeof import('./src/utils/utils.js')['USER_ROLE_OPTIONS']
   const VERIFICATION_STAGE_COUNT: typeof import('./src/utils/constants.js')['VERIFICATION_STAGE_COUNT']
   const VERIFICATION_STEP_STATE: typeof import('./src/utils/constants.js')['VERIFICATION_STEP_STATE']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
@@ -66,8 +70,11 @@ declare global {
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
   const getCurrentUser: typeof import('./src/utils/utils.js')['getCurrentUser']
+  const getRoleMeta: typeof import('./src/utils/utils.js')['getRoleMeta']
+  const getUserRole: typeof import('./src/utils/utils.js')['getUserRole']
   const getVerifierStages: typeof import('./src/utils/utils.js')['getVerifierStages']
   const h: typeof import('vue')['h']
+  const hasRole: typeof import('./src/utils/utils.js')['hasRole']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
   const inject: typeof import('vue')['inject']
   const injectLocal: typeof import('@vueuse/core')['injectLocal']
@@ -78,10 +85,12 @@ declare global {
   const isEmptyArray: typeof import('./src/@core/utils/helpers.js')['isEmptyArray']
   const isNullOrUndefined: typeof import('./src/@core/utils/helpers.js')['isNullOrUndefined']
   const isObject: typeof import('./src/@core/utils/helpers.js')['isObject']
+  const isPimpinan: typeof import('./src/utils/utils.js')['isPimpinan']
   const isProxy: typeof import('vue')['isProxy']
   const isReactive: typeof import('vue')['isReactive']
   const isReadonly: typeof import('vue')['isReadonly']
   const isRef: typeof import('vue')['isRef']
+  const isStaffTU: typeof import('./src/utils/utils.js')['isStaffTU']
   const isToday: typeof import('./src/@core/utils/helpers.js')['isToday']
   const isVerifier: typeof import('./src/utils/utils.js')['isVerifier']
   const kFormatter: typeof import('./src/@core/utils/formatters.js')['kFormatter']
@@ -380,6 +389,10 @@ declare module 'vue' {
     readonly SUBMISSION_STATUSES: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']>
     readonly SwalDelete: UnwrapRef<typeof import('./src/utils/sweetalert.js')['SwalDelete']>
     readonly SwalUpdateStatus: UnwrapRef<typeof import('./src/utils/sweetalert.js')['SwalUpdateStatus']>
+    readonly USER_ROLE: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE']>
+    readonly USER_ROLES: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLES']>
+    readonly USER_ROLE_META: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE_META']>
+    readonly USER_ROLE_OPTIONS: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE_OPTIONS']>
     readonly VERIFICATION_STAGE_COUNT: UnwrapRef<typeof import('./src/utils/constants.js')['VERIFICATION_STAGE_COUNT']>
     readonly VERIFICATION_STEP_STATE: UnwrapRef<typeof import('./src/utils/constants.js')['VERIFICATION_STEP_STATE']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
@@ -431,8 +444,11 @@ declare module 'vue' {
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentUser: UnwrapRef<typeof import('./src/utils/utils.js')['getCurrentUser']>
+    readonly getRoleMeta: UnwrapRef<typeof import('./src/utils/utils.js')['getRoleMeta']>
+    readonly getUserRole: UnwrapRef<typeof import('./src/utils/utils.js')['getUserRole']>
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
@@ -443,10 +459,12 @@ declare module 'vue' {
     readonly isEmptyArray: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isEmptyArray']>
     readonly isNullOrUndefined: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isNullOrUndefined']>
     readonly isObject: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isObject']>
+    readonly isPimpinan: UnwrapRef<typeof import('./src/utils/utils.js')['isPimpinan']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly isStaffTU: UnwrapRef<typeof import('./src/utils/utils.js')['isStaffTU']>
     readonly isToday: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isToday']>
     readonly isVerifier: UnwrapRef<typeof import('./src/utils/utils.js')['isVerifier']>
     readonly kFormatter: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['kFormatter']>
@@ -739,6 +757,10 @@ declare module '@vue/runtime-core' {
     readonly SUBMISSION_STATUSES: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']>
     readonly SwalDelete: UnwrapRef<typeof import('./src/utils/sweetalert.js')['SwalDelete']>
     readonly SwalUpdateStatus: UnwrapRef<typeof import('./src/utils/sweetalert.js')['SwalUpdateStatus']>
+    readonly USER_ROLE: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE']>
+    readonly USER_ROLES: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLES']>
+    readonly USER_ROLE_META: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE_META']>
+    readonly USER_ROLE_OPTIONS: UnwrapRef<typeof import('./src/utils/utils.js')['USER_ROLE_OPTIONS']>
     readonly VERIFICATION_STAGE_COUNT: UnwrapRef<typeof import('./src/utils/constants.js')['VERIFICATION_STAGE_COUNT']>
     readonly VERIFICATION_STEP_STATE: UnwrapRef<typeof import('./src/utils/constants.js')['VERIFICATION_STEP_STATE']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
@@ -790,8 +812,11 @@ declare module '@vue/runtime-core' {
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getCurrentUser: UnwrapRef<typeof import('./src/utils/utils.js')['getCurrentUser']>
+    readonly getRoleMeta: UnwrapRef<typeof import('./src/utils/utils.js')['getRoleMeta']>
+    readonly getUserRole: UnwrapRef<typeof import('./src/utils/utils.js')['getUserRole']>
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
@@ -802,10 +827,12 @@ declare module '@vue/runtime-core' {
     readonly isEmptyArray: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isEmptyArray']>
     readonly isNullOrUndefined: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isNullOrUndefined']>
     readonly isObject: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isObject']>
+    readonly isPimpinan: UnwrapRef<typeof import('./src/utils/utils.js')['isPimpinan']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly isStaffTU: UnwrapRef<typeof import('./src/utils/utils.js')['isStaffTU']>
     readonly isToday: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isToday']>
     readonly isVerifier: UnwrapRef<typeof import('./src/utils/utils.js')['isVerifier']>
     readonly kFormatter: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['kFormatter']>

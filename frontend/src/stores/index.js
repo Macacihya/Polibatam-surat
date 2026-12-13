@@ -4,6 +4,7 @@ import app from './modules/app'
 
 import dashboard from './modules/dashboard'
 import document from './modules/document'
+import documentType from './modules/document-type'
 import submission from './modules/submission'
 import verification from './modules/verification'
 
@@ -21,6 +22,7 @@ const store = new Store({
 
     dashboard,
     document,
+    documentType,
     submission,
     verification,
 

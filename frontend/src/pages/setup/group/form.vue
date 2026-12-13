@@ -107,6 +107,7 @@ const handleSubmit = async e => {
 }
 
 onMounted(() => {
+  if (!isAdmin()) return router.replace('/403')
   if(groupId.value){
     store.dispatch('group/SetFormUpdate', groupId.value)
   }
