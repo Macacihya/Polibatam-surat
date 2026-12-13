@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { ErrorResponse, Ok } from "../../utils/api-response";
+import { ErrorResponse, Forbidden, NotFound, Ok } from "../../utils/api-response";
 import verificationRepository from "./verification.Repository";
 import submissionRepository from "../submission/submission.Repository";
 
@@ -136,6 +136,21 @@ class VerificationController {
   async GetTracking(req: Request, res: Response) {
     try {
       const { id } = req.params;
+      const access = await submissionRepository.checkUserAccess(
+        id,
+        req.cookies.user
+      );
+
+      if (access.status === "not_found") {
+        return NotFound({ res, message: "Pengajuan tidak ditemukan." });
+      }
+      if (access.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melacak pengajuan ini.",
+        });
+      }
+
       const data = await verificationRepository.GetTracking(id);
       return Ok({ res, data });
     } catch (error) {

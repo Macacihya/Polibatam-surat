@@ -484,6 +484,60 @@ class SubmissionRepository {
     });
   }
 
+  async checkUserAccess(submission_id: string, user: tbm_user) {
+    const submission = await this.FetchById(submission_id);
+    if (!submission) {
+      return { status: "not_found" as const, submission: null, isTagged: false };
+    }
+
+    const role = normalizeUserRole(user);
+    const isAdminOrTuOrPimpinan = (
+      [USER_ROLE.ADMIN, USER_ROLE.STAFF_TU, USER_ROLE.PIMPINAN] as string[]
+    ).includes(role);
+    const isCreator = submission.creator_id === user?.id;
+    const isAssignedVerifier = submission.verifications?.some(
+      (v: any) => v.verifier_id === user?.id || v.verifier?.nip === user?.nip
+    );
+
+    let isStageVerifier = false;
+    if (!isAdminOrTuOrPimpinan && !isCreator && !isAssignedVerifier && user?.id) {
+      const stageVerifier = await prisma.tbm_verification_stage_verifier.findFirst({
+        where: { user_id: user.id },
+      });
+      isStageVerifier = Boolean(stageVerifier);
+    }
+
+    let isTagged = false;
+    if (submission.status !== SubmissionStatus.DRAFT && user?.id) {
+      const directUser = submission.users?.some((u: any) => u.user_id === user.id);
+      const directUnit =
+        Boolean(user.unit?.trim()) &&
+        submission.units?.some((u: any) => u.unit_name === user.unit);
+      let viaGroup = false;
+      const groupIds = (submission.groups || []).map((g: any) => g.group_id);
+      if (!directUser && !directUnit && groupIds.length > 0) {
+        const membership = await prisma.tbm_group_user.findFirst({
+          where: { user_id: user.id, group_id: { in: groupIds } },
+        });
+        viaGroup = Boolean(membership);
+      }
+      isTagged = Boolean(directUser || directUnit || viaGroup);
+    }
+
+    const allowed =
+      isAdminOrTuOrPimpinan ||
+      isCreator ||
+      isAssignedVerifier ||
+      isStageVerifier ||
+      isTagged;
+
+    return {
+      status: allowed ? ("ok" as const) : ("forbidden" as const),
+      submission,
+      isTagged,
+    };
+  }
+
   async Store({
     data,
     creator,
