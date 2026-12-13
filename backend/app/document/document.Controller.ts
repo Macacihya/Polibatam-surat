@@ -38,9 +38,22 @@ class DocumentController {
     try {
       const { id } = req.params;
 
-      const document = await DocumentRepository.fetchById(id);
+      const result = await DocumentRepository.fetchAuthorizedById(
+        id,
+        req.cookies.user
+      );
 
-      return Ok({ res, data: document });
+      if (result.status === "not_found") {
+        return NotFound({ res, message: "Dokumen tidak ditemukan." });
+      }
+      if (result.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melihat dokumen ini.",
+        });
+      }
+
+      return Ok({ res, data: result.data });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
