@@ -38,9 +38,60 @@ class DocumentController {
     try {
       const { id } = req.params;
 
-      const document = await DocumentRepository.fetchById(id);
+      const result = await DocumentRepository.fetchAuthorizedById(
+        id,
+        req.cookies.user
+      );
 
-      return Ok({ res, data: document });
+      if (result.status === "not_found") {
+        return NotFound({ res, message: "Dokumen tidak ditemukan." });
+      }
+      if (result.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melihat dokumen ini.",
+        });
+      }
+
+      return Ok({ res, data: result.data });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async download(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const result = await DocumentRepository.getAuthorizedDownload(
+        id,
+        req.cookies.user
+      );
+
+      if (result.status === "not_found") {
+        return NotFound({ res, message: "Dokumen tidak ditemukan." });
+      }
+      if (result.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk mengunduh dokumen ini.",
+        });
+      }
+      if (result.status === "file_missing") {
+        return NotFound({
+          res,
+          message: "Berkas dokumen resmi belum tersedia di server.",
+        });
+      }
+
+      res.setHeader(
+        "Content-Type",
+        result.isPdf ? "application/pdf" : "application/octet-stream"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${result.filename}"`
+      );
+      return res.status(200).download(result.filePath, result.filename);
     } catch (error) {
       return ErrorResponse({ res, error });
     }

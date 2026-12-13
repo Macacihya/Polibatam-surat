@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { VerifyAuthToken } from "../middlewares/auth";
+import { RequireAdmin, VerifyAuthToken } from "../middlewares/auth";
 import { Request, Response } from "express";
 import { Ok } from "../utils/api-response";
 import { normalizeUserRole } from "../constants";
@@ -15,7 +15,7 @@ const routes = Router();
 // AUTH
 routes.use("/", AuthRoute);
 
-routes.use("/generate", generatedRoutes);
+routes.use("/generate", VerifyAuthToken, RequireAdmin, generatedRoutes);
 routes.use("/", VerifyAuthToken, protectedRoutes);
 
 // WHOAMI

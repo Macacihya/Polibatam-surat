@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+const parseFormBoolean = (val: unknown): boolean | undefined => {
+  if (val === undefined || val === null || val === "") return undefined;
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val !== 0;
+  const normalized = String(val).trim().toLowerCase();
+  if (["true", "1", "yes"].includes(normalized)) return true;
+  if (["false", "0", "no"].includes(normalized)) return false;
+  return undefined;
+};
+
 export const SubmissionStatus = {
   DRAFT: "DRAFT",
   POSTED: "POSTED",
@@ -28,7 +38,10 @@ export const SubmissionSchema = z.object({
 
   remarks: z.string().optional(),
 
-  is_attachment: z.coerce.boolean().default(false),
+  is_attachment: z.preprocess(
+    (v) => parseFormBoolean(v) ?? false,
+    z.boolean()
+  ).default(false),
   filepath_attachment: z.string().optional(),
   attachments: z
     .array(
@@ -56,7 +69,7 @@ export const SubmissionPublishSchema = z.object({
   title: z.string().min(1, "Title is required"),
   type: z.string().optional(),
   code: z.string().optional(),
-  auto_number: z.coerce.boolean().optional(),
+  auto_number: z.preprocess(parseFormBoolean, z.boolean().optional()),
   date: z.coerce.date(),
 
   groups: z.array(z.string()).default([]),
