@@ -262,10 +262,13 @@ class SubmissionRepository {
   }) {
     return await prisma.$transaction(async (tx) => {
       // Base constraints
-      const baseWhere: Prisma.tbl_submissionWhereInput = {
-        ...(status && { status }),
+      const baseFilter: Prisma.tbl_submissionWhereInput = {
         ...(type && type !== "ALL" && { type }),
         is_deleted: false,
+      };
+      const baseWhere: Prisma.tbl_submissionWhereInput = {
+        ...baseFilter,
+        ...(status && { status }),
       };
 
       // Optional search
@@ -280,6 +283,10 @@ class SubmissionRepository {
       if (user.is_admin) {
         const where: Prisma.tbl_submissionWhereInput = {
           ...baseWhere,
+          ...(searchOR && { OR: searchOR }),
+        };
+        const metaWhere: Prisma.tbl_submissionWhereInput = {
+          ...baseFilter,
           ...(searchOR && { OR: searchOR }),
         };
 
@@ -299,7 +306,7 @@ class SubmissionRepository {
             orderBy: { created_at: "desc" },
           }),
           tx.tbl_submission.count({ where }),
-          this.buildMeta(tx, where),
+          this.buildMeta(tx, metaWhere),
         ]);
 
         return this.buildResponse(results, count, page, page_size, meta);
@@ -340,6 +347,13 @@ class SubmissionRepository {
           ...(searchOR ? [{ OR: searchOR }] : []), // optional search
         ],
       };
+      const metaWhere: Prisma.tbl_submissionWhereInput = {
+        ...baseFilter,
+        AND: [
+          { OR: accessOR },
+          ...(searchOR ? [{ OR: searchOR }] : []),
+        ],
+      };
 
       const [results, count, meta] = await Promise.all([
         tx.tbl_submission.findMany({
@@ -357,7 +371,7 @@ class SubmissionRepository {
           orderBy: { created_at: "desc" },
         }),
         tx.tbl_submission.count({ where }),
-        this.buildMeta(tx, where),
+        this.buildMeta(tx, metaWhere),
       ]);
 
       return this.buildResponse(results, count, page, page_size, meta);
@@ -710,11 +724,10 @@ class SubmissionRepository {
         });
       }
 
+      await tx.tbl_submission_user.deleteMany({
+        where: { submission_id },
+      });
       if (users.length > 0) {
-        await tx.tbl_submission_user.deleteMany({
-          where: { submission_id },
-        });
-
         await tx.tbl_submission_user.createMany({
           data: users.map((user) => ({
             user_id: user,
@@ -723,11 +736,10 @@ class SubmissionRepository {
         });
       }
 
+      await tx.tbl_submission_group.deleteMany({
+        where: { submission_id },
+      });
       if (groups.length > 0) {
-        await tx.tbl_submission_group.deleteMany({
-          where: { submission_id },
-        });
-
         await tx.tbl_submission_group.createMany({
           data: groups.map((group) => ({
             group_id: group,
@@ -736,11 +748,10 @@ class SubmissionRepository {
         });
       }
 
+      await tx.tbl_submission_unit.deleteMany({
+        where: { submission_id },
+      });
       if (units.length > 0) {
-        await tx.tbl_submission_unit.deleteMany({
-          where: { submission_id },
-        });
-
         await tx.tbl_submission_unit.createMany({
           data: units.map((unit) => ({
             unit_name: unit,
