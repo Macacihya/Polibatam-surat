@@ -21,6 +21,22 @@ const Upload = UploadDocument.fields([
   { name: "filepath", maxCount: 1 },
 ]);
 
+function normalizeArrayFields(body: Record<string, any>) {
+  for (const arrayField of ["users", "groups", "units"] as const) {
+    const val = body[arrayField] ?? body[`${arrayField}[]`];
+    if (Array.isArray(val)) {
+      body[arrayField] = val;
+    } else if (typeof val === "string") {
+      try {
+        const parsed = JSON.parse(val);
+        body[arrayField] = Array.isArray(parsed) ? parsed : val ? [val] : [];
+      } catch {
+        body[arrayField] = val ? [val] : [];
+      }
+    }
+  }
+}
+
 class SubmissionMiddleware {
   async UploadMiddleware(req: Request, res: Response, next: NextFunction) {
     Upload(req, res, async function (err) {
@@ -115,17 +131,7 @@ class SubmissionMiddleware {
         }
       }
 
-      for (const arrayField of ["users", "groups", "units"] as const) {
-        const val = req.body[arrayField];
-        if (typeof val === "string") {
-          try {
-            const parsed = JSON.parse(val);
-            req.body[arrayField] = Array.isArray(parsed) ? parsed : val ? [val] : [];
-          } catch {
-            req.body[arrayField] = val ? [val] : [];
-          }
-        }
-      }
+      normalizeArrayFields(req.body);
 
       const validate = await SubmissionSchema.parse(req.body);
 
@@ -168,6 +174,7 @@ class SubmissionMiddleware {
       if (!req.body.filepath && submission.filepath) {
         req.body.filepath = submission.filepath;
       }
+      normalizeArrayFields(req.body);
 
       const validate = await SubmissionPublishSchema.parse(req.body);
       if (

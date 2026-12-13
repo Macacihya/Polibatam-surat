@@ -1385,7 +1385,17 @@ class SubmissionRepository {
       data.units && data.units.length > 0 ? data.units : submissionUnits;
 
     let finalCode = (data.code || "").trim();
-    if (!finalCode || data.auto_number) {
+    let shouldConsumeNumber = !finalCode || data.auto_number === true;
+    if (!shouldConsumeNumber && data.auto_number === undefined && finalCode) {
+      const preview = await numberingRepository.preview(
+        resolvedType,
+        resolvedUnits[0]
+      );
+      if (preview.suggested_code === finalCode) {
+        shouldConsumeNumber = true;
+      }
+    }
+    if (shouldConsumeNumber) {
       const generated = await prisma.$transaction((tx) =>
         numberingRepository.consumeNextNumber(
           tx,
