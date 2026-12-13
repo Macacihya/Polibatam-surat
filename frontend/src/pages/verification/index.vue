@@ -2,10 +2,13 @@
   <div>
     <VCard
       title="Daftar Persetujuan"
-      subtitle="Surat yang menunggu verifikasi Anda"
+      :subtitle="`Surat yang menunggu verifikasi Anda · ${activeStageLabel}`"
     >
-      <VCardText v-if="myStages.length > 1">
-        <VTabs v-model="activeStage">
+      <VCardText v-if="myStages.length >= 1">
+        <VTabs
+          v-model="activeStage"
+          show-arrows
+        >
           <VTab
             v-for="stage in myStages"
             :key="stage"
@@ -16,7 +19,7 @@
               start
               icon="tabler-list-check"
             />
-            Tahap {{ stage }} ({{ meta[stage] ?? 0 }})
+            Tahap {{ stage }}: {{ getStageName(stage) }} ({{ meta[stage] ?? 0 }})
           </VTab>
         </VTabs>
       </VCardText>
@@ -24,13 +27,21 @@
       <VDivider />
 
       <VCardText>
-        <div class="d-flex align-center justify-end flex-wrap gap-4">
+        <div class="d-flex align-center justify-space-between flex-wrap gap-4">
+          <div class="text-caption text-medium-emphasis d-flex align-center gap-1">
+            <VIcon
+              icon="tabler-info-circle"
+              size="16"
+            />
+            <span>Arahkan kursor pada judul surat (atau ketuk ikon info) untuk melihat ringkasan progres Tahap 1–3.</span>
+          </div>
           <div style="inline-size: 20rem; max-inline-size: 100%;">
             <AppTextField
               v-model="table_options.search"
               density="compact"
               placeholder="Cari judul surat ..."
               append-inner-icon="tabler-search"
+              clearable
             />
           </div>
         </div>
@@ -50,10 +61,110 @@
           @update:options="refetch"
         >
           <template #item.title="{ item }">
-            <div style="min-width: 24rem; text-wrap: pretty;">
-              <RouterLink :to="`/submission/${item.id}`">
-                {{ item.title }}
-              </RouterLink>
+            <div
+              class="d-flex align-center gap-2"
+              style="min-width: 24rem;"
+            >
+              <!-- Transparansi Progres Tahap 1-3 (Hover di judul & tap ikon info untuk layar sentuh) -->
+              <VMenu
+                open-on-hover
+                :close-on-content-click="false"
+                location="bottom start"
+                max-width="460"
+              >
+                <template #activator="{ props: menuProps }">
+                  <div
+                    v-bind="menuProps"
+                    class="d-flex align-center gap-2 flex-grow-1"
+                    style="text-wrap: pretty;"
+                  >
+                    <RouterLink
+                      :to="`/submission/${item.id}`"
+                      class="font-weight-medium"
+                    >
+                      {{ item.title }}
+                    </RouterLink>
+                    <IconBtn
+                      size="x-small"
+                      color="info"
+                      variant="text"
+                      aria-label="Ringkasan progres verifikasi"
+                      @click.stop
+                    >
+                      <VIcon
+                        icon="tabler-info-circle"
+                        size="16"
+                      />
+                    </IconBtn>
+                  </div>
+                </template>
+
+                <VCard
+                  elevation="8"
+                  class="pa-4"
+                >
+                  <div class="text-subtitle-2 font-weight-bold mb-1 text-wrap">
+                    {{ item.title }}
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 text-caption text-medium-emphasis mb-3">
+                    <span>Jenis: <strong>{{ item.type || '-' }}</strong></span>
+                    <span>•</span>
+                    <span>Lampiran: <strong>{{ item.attachments_count ?? 0 }}</strong></span>
+                  </div>
+                  <div
+                    v-if="item.units?.length"
+                    class="text-caption text-medium-emphasis mb-3 text-wrap"
+                  >
+                    Unit Terkait: <strong>{{ item.units.join(', ') }}</strong>
+                  </div>
+
+                  <VDivider class="mb-3" />
+
+                  <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-2">
+                    Progres Verifikasi Berantai
+                  </div>
+
+                  <div class="d-flex flex-column gap-2">
+                    <div
+                      v-for="v in (item.verifications || [])"
+                      :key="v.stage"
+                      class="pa-2 rounded border bg-var-theme-background"
+                    >
+                      <div class="d-flex align-center justify-space-between gap-2 mb-1">
+                        <span class="text-caption font-weight-bold">
+                          Tahap {{ v.stage }}: {{ v.stage_name || getStageName(v.stage) }}
+                        </span>
+                        <VChip
+                          size="x-small"
+                          :color="getStepMeta(v, item.current_stage).color"
+                          variant="tonal"
+                        >
+                          {{ getStepMeta(v, item.current_stage).label }}
+                        </VChip>
+                      </div>
+
+                      <div class="text-caption text-medium-emphasis text-wrap">
+                        <template v-if="v.status !== 'PENDING' && v.acted_by">
+                          Oleh: <strong>{{ v.acted_by.nama }}</strong>
+                          <span v-if="v.acted_at"> · {{ formatCalendar(v.acted_at) }}</span>
+                        </template>
+                        <template v-else>
+                          Verifikator:
+                          {{ (v.candidate_verifiers || []).map(c => c.nama).join(', ') || v.verifier?.nama || 'Belum ditentukan' }}
+                        </template>
+                      </div>
+
+                      <div
+                        v-if="v.remarks"
+                        class="text-caption mt-1 text-wrap"
+                        :class="v.status === 'REJECTED' ? 'text-error' : v.status === 'REVISION' ? 'text-warning' : 'text-medium-emphasis'"
+                      >
+                        Catatan: {{ v.remarks }}
+                      </div>
+                    </div>
+                  </div>
+                </VCard>
+              </VMenu>
             </div>
           </template>
 
@@ -68,6 +179,12 @@
                 aria-label="Lihat detail"
               >
                 <VIcon icon="tabler-eye" />
+                <VTooltip
+                  activator="parent"
+                  location="top"
+                >
+                  Lihat Detail &amp; Pratinjau Word
+                </VTooltip>
               </IconBtn>
 
               <VBtn
@@ -81,6 +198,19 @@
                   icon="tabler-check"
                 />
                 Setujui
+              </VBtn>
+
+              <VBtn
+                size="small"
+                color="warning"
+                variant="tonal"
+                @click="openDecision(item, 'revision')"
+              >
+                <VIcon
+                  start
+                  icon="tabler-edit"
+                />
+                Revisi
               </VBtn>
 
               <VBtn
@@ -136,6 +266,37 @@ const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
 const decisionTarget = ref(null)
 
+const stagesFromStore = computed(() => store.state.verification.stages || [])
+
+const getStageName = stageNo => {
+  const found = stagesFromStore.value.find(s => Number(s.stage) === Number(stageNo))
+
+  return found?.name || `Tahap ${stageNo}`
+}
+
+const activeStageLabel = computed(() => {
+  if (!activeStage.value) return 'Semua Tahap'
+
+  return `Tahap ${activeStage.value}: ${getStageName(activeStage.value)}`
+})
+
+const getStepMeta = (verificationItem, currentStage) => {
+  switch (verificationItem?.status) {
+    case 'APPROVED':
+      return { color: 'success', label: 'Disetujui' }
+    case 'REVISION':
+      return { color: 'warning', label: 'Perlu Revisi' }
+    case 'REJECTED':
+      return { color: 'error', label: 'Ditolak' }
+    default:
+      if (Number(verificationItem?.stage) === Number(currentStage)) {
+        return { color: 'warning', label: 'Sedang Diproses' }
+      }
+
+      return { color: 'secondary', label: 'Menunggu Giliran' }
+  }
+}
+
 const headers = [
   { sortable: false, title: 'Judul', key: 'title' },
   { sortable: false, title: 'Type', key: 'type' },
@@ -171,6 +332,7 @@ const openDecision = (item, mode) => {
 onMounted(() => {
   // Menu ini hanya untuk akun yang terdaftar sebagai verifikator / pimpinan / admin
   if (!isVerifier()) return router.replace('/403')
+  store.dispatch('verification/GetStages')
   table_options.value = { search: '', page: 1 }
   refetch()
 })

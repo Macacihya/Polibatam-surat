@@ -108,7 +108,11 @@
             </RouterLink>
           </template>
           <template #item.filepath="{ item }">
-            <AppDownloadButton v-model="item.filepath" />
+            <AppDownloadButton
+              v-model="item.filepath"
+              :document-id="item.id"
+              label="Unduh PDF Resmi"
+            />
           </template>
 
           <template #item.actions="{ item }">

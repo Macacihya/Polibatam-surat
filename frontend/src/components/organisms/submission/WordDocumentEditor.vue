@@ -9,6 +9,7 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { Placeholder } from '@tiptap/extension-placeholder'
+import { resolveRepositoryUrl } from '@/utils/utils'
 
 const props = defineProps({
   modelValue: {
@@ -93,7 +94,7 @@ const toggleFullscreen = () => {
 
 const handleDownload = () => {
   if (props.filepath) {
-    window.open(props.filepath, '_blank')
+    window.open(resolveRepositoryUrl(props.filepath), '_blank')
   } else {
     emit('download')
   }

@@ -1,6 +1,7 @@
 import { Store } from 'vuex'
 
 import app from './modules/app'
+import backup from './modules/backup'
 
 import dashboard from './modules/dashboard'
 import document from './modules/document'
@@ -14,11 +15,13 @@ import group from './modules/group'
 import unit from './modules/unit'
 import user from './modules/user'
 import notification from './modules/notification'
+import numbering from './modules/numbering'
 import template from './modules/template'
 
 const store = new Store({
   modules: {
     app,
+    backup,
 
     dashboard,
     document,
@@ -32,6 +35,7 @@ const store = new Store({
     unit,
     user,
     notification,
+    numbering,
     template,
   },
 })

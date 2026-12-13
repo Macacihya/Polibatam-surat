@@ -42,58 +42,58 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-09 — Pegawai yang Di-Tag Dapat Melihat Pengajuan Terkait (`Parsial`)
 - **Kondisi saat ini:** Pengajuan yang di-tag ke pegawai/unit/group belum memiliki penanda/tab khusus di daftar pengajuan.
 - **Perbaikan:**
-  - [ ] Perbarui `pages/submission/index.vue` agar menampilkan daftar pengajuan yang ditandai ke user login (dari response `GET /submission` yang sudah diperluas backend) dengan badge/indikator peran user pada pengajuan tersebut (`Pengusul` vs `Ditandai`).
+  - [x] Perbarui `pages/submission/index.vue` agar menampilkan daftar pengajuan yang ditandai ke user login (dari response `GET /submission` yang sudah diperluas backend) dengan badge/indikator peran user pada pengajuan tersebut (`Pengusul` vs `Ditandai`).
 
 ### FR-12 — Multi-Lampiran dalam Satu Pengajuan (`Belum`)
 - **Kondisi saat ini:** `pages/submission/form.vue` hanya menerima 1 file lampiran dan `pages/submission/[id].vue` hanya menampilkan 1 link `Unduh Lampiran`.
 - **Perbaikan:**
-  - [ ] Ubah `VFileInput` lampiran di `pages/submission/form.vue` menjadi `multiple` + tampilkan daftar lampiran yang sudah diunggah beserta tombol hapus per lampiran saat edit.
-  - [ ] Perbarui pengiriman `FormData` di `stores/modules/submission.js` untuk mengirim array file lampiran.
-  - [ ] Perbarui bagian **Lampiran** di `pages/submission/[id].vue` untuk me-render daftar seluruh `submission.attachments` beserta tombol unduh masing-masing.
+  - [x] Ubah `VFileInput` lampiran di `pages/submission/form.vue` menjadi `multiple` + tampilkan daftar lampiran yang sudah diunggah beserta tombol hapus per lampiran saat edit.
+  - [x] Perbarui pengiriman `FormData` di `stores/modules/submission.js` untuk mengirim array file lampiran.
+  - [x] Perbarui bagian **Lampiran** di `pages/submission/[id].vue` untuk me-render daftar seluruh `submission.attachments` beserta tombol unduh masing-masing.
 
 ### FR-13 — Cari & Filter Naskah Berdasarkan Jenis Naskah Dinas (`Parsial`)
 - **Kondisi saat ini:** `pages/submission/index.vue` hanya punya tab status (`ALL`, `POSTED`, `APPROVED`, dll.) dan search teks; `DocumentDataTable.vue` dipisah per jenis di halaman berbeda.
 - **Perbaikan:**
-  - [ ] Tambah dropdown filter **Jenis Naskah Dinas** di toolbar `pages/submission/index.vue` dan kirim parameter `type` ke `stores/modules/submission.js`.
-  - [ ] Tambah opsi filter jenis naskah dinas pada `DocumentDataTable.vue` / halaman arsip terpadu bila menampilkan lebih dari satu jenis surat.
+  - [x] Tambah dropdown filter **Jenis Naskah Dinas** di toolbar `pages/submission/index.vue` dan kirim parameter `type` ke `stores/modules/submission.js`.
+  - [x] Tambah opsi filter jenis naskah dinas pada `DocumentDataTable.vue` / halaman arsip terpadu bila menampilkan lebih dari satu jenis surat.
 
 ### FR-15 — Tampilkan Terpisah Waktu Draft, Pengajuan, dan Penerbitan (`Parsial`)
 - **Kondisi saat ini:** `pages/submission/[id].vue` hanya menampilkan `created_at` dan `updated_at`.
 - **Perbaikan:**
-  - [ ] Tampilkan tiga field waktu terpisah di `pages/submission/[id].vue` dan `pages/document/[id]/index.vue`: **Waktu Draft Dibuat (`drafted_at`)**, **Waktu Diajukan (`submitted_at`)**, dan **Waktu Diterbitkan (`published_at`)**.
+  - [x] Tampilkan tiga field waktu terpisah di `pages/submission/[id].vue` dan `pages/document/[id]/index.vue`: **Waktu Draft Dibuat (`drafted_at`)**, **Waktu Diajukan (`submitted_at`)**, dan **Waktu Diterbitkan (`published_at`)**.
 
 ### FR-22 — Verifikator Menyetujui, Meminta Revisi, atau Menolak (`Parsial`)
 - **Kondisi saat ini:** `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` hanya menyediakan 2 tombol (`Setujui` dan `Tolak`).
 - **Perbaikan:**
-  - [ ] Tambah tombol/opsi **Minta Revisi** (`action = "REVISION"`) di `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` (dengan catatan revisi wajib).
-  - [ ] Bedakan tampilan status `REVISION` (mis. warna `warning` / label `Perlu Revisi`, masih bisa diedit & diajukan ulang di `form.vue`) vs `REJECTED` (warna `error` / label `Ditolak`, read-only permanen).
-  - [ ] Perbarui `ChipSubmissionStatus.vue` untuk mendukung status `REVISION`.
+  - [x] Tambah tombol/opsi **Minta Revisi** (`action = "REVISION"`) di `pages/verification/index.vue`, `pages/submission/[id].vue`, dan `views/verification/verification-decision-dialog.vue` (dengan catatan revisi wajib).
+  - [x] Bedakan tampilan status `REVISION` (mis. warna `warning` / label `Perlu Revisi`, masih bisa diedit & diajukan ulang di `form.vue`) vs `REJECTED` (warna `error` / label `Ditolak`, read-only permanen).
+  - [x] Perbarui `ChipSubmissionStatus.vue` untuk mendukung status `REVISION`.
 
 ### FR-23 — Alur Verifikasi 3 Tahap, Anti-Bentrok & Transparansi Hover di Daftar Persetujuan (`Parsial`)
 - **Kondisi saat ini:** Label tahap di `VerificationStepper.vue` dan `setup/verification.vue` mengikuti konfigurasi stage default lama; halaman `pages/verification/index.vue` belum menampilkan preview progres persetujuan saat hover sebelum klik detail.
 - **Perbaikan:**
-  - [ ] Pastikan `VerificationStepper.vue`, `pages/verification/index.vue`, dan `pages/setup/verification.vue` menampilkan label tahap sesuai nama stage dari backend (`Atasan Langsung / Kepala Unit` → `Wakil Direktur` → `Direktur Polibatam`) dan tidak bergantung pada daftar tahap hardcoded di frontend.
-  - [ ] **Transparansi detail persetujuan (Hover):** Di `pages/verification/index.vue`, tambahkan `VTooltip` / `VMenu open-on-hover` pada baris/judul pengajuan (sebelum klik detail) yang menampilkan progres Tahap 1–3 (verifikator, status, tanggal disetujui, catatan, serta info ringkas unit/lampiran), beserta ikon info tap sebagai fallback untuk perangkat layar sentuh.
-  - [ ] **Anti-bentrok multi-verifikator:** Setelah aksi Setujui/Revisi/Tolak, langsung refresh antrean `GetApprovals` dan tampilkan pesan yang jelas jika tahap tersebut ternyata sudah diputuskan lebih dulu oleh verifikator lain di tahap yang sama.
+  - [x] Pastikan `VerificationStepper.vue`, `pages/verification/index.vue`, dan `pages/setup/verification.vue` menampilkan label tahap sesuai nama stage dari backend (`Atasan Langsung / Kepala Unit` → `Wakil Direktur` → `Direktur Polibatam`) dan tidak bergantung pada daftar tahap hardcoded di frontend.
+  - [x] **Transparansi detail persetujuan (Hover):** Di `pages/verification/index.vue`, tambahkan `VTooltip` / `VMenu open-on-hover` pada baris/judul pengajuan (sebelum klik detail) yang menampilkan progres Tahap 1–3 (verifikator, status, tanggal disetujui, catatan, serta info ringkas unit/lampiran), beserta ikon info tap sebagai fallback untuk perangkat layar sentuh.
+  - [x] **Anti-bentrok multi-verifikator:** Setelah aksi Setujui/Revisi/Tolak, langsung refresh antrean `GetApprovals` dan tampilkan pesan yang jelas jika tahap tersebut ternyata sudah diputuskan lebih dulu oleh verifikator lain di tahap yang sama.
 
 ### FR-24 — Notifikasi Email & Sembunyikan Notifikasi Terbaca dari Dropdown (`Backend-dominant + UI`)
 - **Catatan:** Pengiriman email dijalankan oleh backend; notifikasi in-app di dropdown (`NavBarNotifications.vue`) saat ini masih tetap tampil meski sudah diklik (`MarkRead`).
 - **Perbaikan:**
-  - [ ] Tampilkan informasi ringkas pada toast/alert setelah submit atau keputusan verifikasi (mis. *"Keputusan tersimpan dan notifikasi telah dikirim ke pihak terkait"*).
-  - [ ] **Sembunyikan setelah diklik:** Di `layouts/components/NavBarNotifications.vue` (dan/atau `stores/modules/notification.js`), saat notifikasi diklik tetap panggil `MarkRead` (`is_read = true` di DB tanpa `DELETE`), dan filter daftar dropdown agar hanya menampilkan item yang belum dibaca (`!n.isSeen`) sehingga item langsung hilang dari dropdown begitu diklik.
+  - [x] Tampilkan informasi ringkas pada toast/alert setelah submit atau keputusan verifikasi (mis. *"Keputusan tersimpan dan notifikasi telah dikirim ke pihak terkait"*).
+  - [x] **Sembunyikan setelah diklik:** Di `layouts/components/NavBarNotifications.vue` (dan/atau `stores/modules/notification.js`), saat notifikasi diklik tetap panggil `MarkRead` (`is_read = true` di DB tanpa `DELETE`), dan filter daftar dropdown agar hanya menampilkan item yang belum dibaca (`!n.isSeen`) sehingga item langsung hilang dari dropdown begitu diklik.
 
 ### FR-25, FR-27, FR-28, FR-29 — Finalisasi PDF, Profil & Link TTE, Barcode & Unduh PDF (`Parsial / Belum`)
 - **Kondisi saat ini:** Belum ada halaman profil pengguna untuk menyimpan link TTE masing-masing; `pages/submission/form-publish.vue` masih mengizinkan upload manual DOCX/PDF tanpa pratinjau barcode dan tanpa generasi PDF otomatis; `pages/document/[id]/index.vue` mengunduh file mentah `report.filepath`.
 - **Perbaikan:**
-  - [ ] (**FR-27 — Halaman Profil & Link TTE**) Buat halaman baru `frontend/src/pages/profile.vue` (tautkan di menu profil navbar / sidebar) agar setiap pengguna dapat melihat profilnya dan menginput/mengunggah **link TTE masing-masing** (`tte_link`), beserta action store `GetProfile` & `UpdateProfile`.
-  - [ ] (**FR-25, FR-27, FR-28**) Di `pages/submission/form-publish.vue`: tampilkan info/pratinjau penandatangan, status/link TTE profil, dan QR/barcode (memuat nama, NIK/NIP, judul dokumen, dan link TTE) yang akan disematkan saat finalisasi menjadi PDF resmi.
-  - [ ] (**FR-29**) Di `pages/document/[id]/index.vue` dan `DocumentDataTable.vue` (`AppDownloadButton.vue`): arahkan tombol unduh ke endpoint download PDF resmi (`/document/:id/download`) dengan label jelas **Unduh PDF Resmi**, serta tampilkan informasi validasi barcode & link TTE di detail dokumen.
+  - [x] (**FR-27 — Halaman Profil & Link TTE**) Buat halaman baru `frontend/src/pages/profile.vue` (tautkan di menu profil navbar / sidebar) agar setiap pengguna dapat melihat profilnya dan menginput/mengunggah **link TTE masing-masing** (`tte_link`), beserta action store `GetProfile` & `UpdateProfile`.
+  - [x] (**FR-25, FR-27, FR-28**) Di `pages/submission/form-publish.vue`: tampilkan info/pratinjau penandatangan, status/link TTE profil, dan QR/barcode (memuat nama, NIK/NIP, judul dokumen, dan link TTE) yang akan disematkan saat finalisasi menjadi PDF resmi.
+  - [x] (**FR-29**) Di `pages/document/[id]/index.vue` dan `DocumentDataTable.vue` (`AppDownloadButton.vue`): arahkan tombol unduh ke endpoint download PDF resmi (`/document/:id/download`) dengan label jelas **Unduh PDF Resmi**, serta tampilkan informasi validasi barcode & link TTE di detail dokumen.
 
 ### FR-26 — Pola Penomoran Surat & Penyesuaian Nomor (`Parsial`)
 - **Kondisi saat ini:** Input `No Surat*` di `pages/submission/form-publish.vue` diisi manual kosong.
 - **Perbaikan:**
-  - [ ] Tambah halaman/tab pengaturan **Pola Penomoran Surat** (`pages/setup/numbering.vue`, khusus Admin) untuk mengatur format pola & reset counter.
-  - [ ] Di `pages/submission/form-publish.vue`: panggil `GET /numbering/preview?type=...` untuk mengisi otomatis saran nomor surat yang tetap dapat diedit/disesuaikan oleh Admin/TU sebelum klik **Terbitkan**.
+  - [x] Tambah halaman/tab pengaturan **Pola Penomoran Surat** (`pages/setup/numbering.vue`, khusus Admin) untuk mengatur format pola & reset counter.
+  - [x] Di `pages/submission/form-publish.vue`: panggil `GET /numbering/preview?type=...` untuk mengisi otomatis saran nomor surat yang tetap dapat diedit/disesuaikan oleh Admin/TU sebelum klik **Terbitkan**.
 
 ### FR-30 — Admin Kelola Template Editable dengan Pembatasan Akses (`Parsial`)
 - **Kondisi saat ini:** Halaman `pages/setup/template.vue` sudah ada dan menunya hanya muncul jika `is_admin`, tetapi belum ada proteksi route level jika URL diakses langsung.
@@ -103,12 +103,12 @@ Dokumen ini berisi rincian pekerjaan **Frontend** (`frontend/src/`) untuk meleng
 ### FR-31 — Riwayat Versi Dokumen Hasil Revisi (`Belum`)
 - **Kondisi saat ini:** Tidak ada tampilan daftar versi dokumen di detail pengajuan.
 - **Perbaikan:**
-  - [ ] Tambah section/tab **Riwayat Versi Dokumen** di `pages/submission/[id].vue` (ambil dari `GET /submission/:id/versions`) yang menampilkan nomor versi, pembuat, waktu, badge **Versi Aktif/Terbit**, serta tombol pratinjau/unduh per versi.
+  - [x] Tambah section/tab **Riwayat Versi Dokumen** di `pages/submission/[id].vue` (ambil dari `GET /submission/:id/versions`) yang menampilkan nomor versi, pembuat, waktu, badge **Versi Aktif/Terbit**, serta tombol pratinjau/unduh per versi.
 
 ### FR-34 — Backup & Pemulihan Data serta Dokumen (`Belum`)
 - **Kondisi saat ini:** Belum ada antarmuka backup/restore di frontend.
 - **Perbaikan:**
-  - [ ] Tambah halaman `pages/setup/backup.vue` (khusus Admin, tampil di menu Setup) berisi tombol **Unduh Backup (.zip)** (`POST /backup/export`) dan form **Pulihkan Backup** (`POST /backup/restore`) dengan konfirmasi `SweetAlert2`.
+  - [x] Tambah halaman `pages/setup/backup.vue` (khusus Admin, tampil di menu Setup) berisi tombol **Unduh Backup (.zip)** (`POST /backup/export`) dan form **Pulihkan Backup** (`POST /backup/restore`) dengan konfirmasi `SweetAlert2`.
 
 ### FR-35 — Mendukung Berbagai Jenis Naskah Dinas Resmi (`Parsial`)
 - **Kondisi saat ini:** Di `navigation/vertical/index.js` hanya ada menu `Surat Keputusan`; di `pages/submission/form.vue:137` pilihan `Jenis Surat*` hanya `['SK Honor', 'SK Non-Honor', 'Perdir']` (tidak ada `Surat Tugas` dan belum dinamis).
