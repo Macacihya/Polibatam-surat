@@ -156,8 +156,8 @@ class DocumentRepository {
   }
 
   async fetchById(id: string) {
-    const document = await prisma.tbl_document.findUnique({
-      where: { id },
+    const document = await prisma.tbl_document.findFirst({
+      where: { id, is_deleted: false },
       include: {
         groups: {
           include: {
@@ -188,35 +188,110 @@ class DocumentRepository {
       },
     });
 
-    const unit_users = await prisma.tbm_user.findMany({
-      where: {
-        OR: [
-          { unit: { in: document?.units?.map((du) => du.unit_name) } },
-          {
-            units: {
-              some: {
-                name: { in: document?.units?.map((du) => du.unit_name) },
-              },
+    if (!document) return null;
+
+    const unitNames = (document.units ?? []).map((du) => du.unit_name);
+    const unit_users =
+      unitNames.length > 0
+        ? await prisma.tbm_user.findMany({
+            where: {
+              is_deleted: false,
+              OR: [
+                { unit: { in: unitNames } },
+                {
+                  units: {
+                    some: {
+                      name: { in: unitNames },
+                    },
+                  },
+                },
+              ],
             },
-          },
-        ],
-      },
-    });
+          })
+        : [];
 
     const users = [
-      ...(document?.users ?? []).map((user) => user.user as tbm_user),
-      ...(document?.groups ?? [])
-        .flatMap((group) => group?.group?.users ?? [])
-        .map((user) => user.user as tbm_user),
+      ...(document.users ?? []).map((u) => u.user as tbm_user),
+      ...(document.groups ?? [])
+        .flatMap((g) => g?.group?.users ?? [])
+        .map((gu) => gu.user as tbm_user),
       ...unit_users,
-    ];
+    ].filter((u): u is tbm_user => Boolean(u && u.id));
 
-    const unique_users = Array.from(new Set(users));
+    const unique_users = Array.from(
+      new Map(users.map((u) => [u.id, u])).values()
+    );
 
     return {
       ...document,
       unique_users,
     };
+  }
+
+  private async canAccessDocument(
+    document: {
+      creator_id: string | null;
+      submission_id: string | null;
+      users: { user_id: string }[];
+      groups: { group?: { users: { user_id: string }[] } | null }[];
+      units: { unit_name: string }[];
+    },
+    user: tbm_user
+  ): Promise<boolean> {
+    const role = normalizeUserRole(user);
+    const isPrivileged =
+      Boolean(user.is_admin) ||
+      role === USER_ROLE.ADMIN ||
+      role === USER_ROLE.STAFF_TU ||
+      role === USER_ROLE.PIMPINAN;
+
+    let authorized =
+      isPrivileged ||
+      document.creator_id === user.id ||
+      document.users.some((u) => u.user_id === user.id) ||
+      document.groups.some((g) =>
+        g.group?.users.some((gu) => gu.user_id === user.id)
+      ) ||
+      Boolean(
+        user.unit &&
+          document.units.some((u) => u.unit_name === user.unit)
+      );
+
+    if (!authorized && document.units.length > 0) {
+      const unitCount = await prisma.tbm_user.count({
+        where: {
+          id: user.id,
+          units: { some: { name: { in: document.units.map((u) => u.unit_name) } } },
+        },
+      });
+      authorized = unitCount > 0;
+    }
+
+    if (!authorized && document.submission_id) {
+      const verifierCount = await prisma.tbl_submission_verification.count({
+        where: {
+          submission_id: document.submission_id,
+          verifier_id: user.id,
+        },
+      });
+      authorized = verifierCount > 0;
+    }
+
+    return authorized;
+  }
+
+  async fetchAuthorizedById(id: string, user: tbm_user) {
+    const document = await this.fetchById(id);
+    if (!document) {
+      return { status: "not_found" as const, data: null };
+    }
+
+    const authorized = await this.canAccessDocument(document, user);
+    if (!authorized) {
+      return { status: "forbidden" as const, data: null };
+    }
+
+    return { status: "ok" as const, data: document };
   }
 
   async store({
@@ -295,45 +370,7 @@ class DocumentRepository {
       return { status: "not_found" as const };
     }
 
-    const role = normalizeUserRole(user);
-    const isPrivileged =
-      Boolean(user.is_admin) ||
-      role === USER_ROLE.ADMIN ||
-      role === USER_ROLE.STAFF_TU ||
-      role === USER_ROLE.PIMPINAN;
-
-    let authorized =
-      isPrivileged ||
-      document.creator_id === user.id ||
-      document.users.some((u) => u.user_id === user.id) ||
-      document.groups.some((g) =>
-        g.group?.users.some((gu) => gu.user_id === user.id)
-      ) ||
-      Boolean(
-        user.unit &&
-          document.units.some((u) => u.unit_name === user.unit)
-      );
-
-    if (!authorized && document.units.length > 0) {
-      const unitCount = await prisma.tbm_user.count({
-        where: {
-          id: user.id,
-          units: { some: { name: { in: document.units.map((u) => u.unit_name) } } },
-        },
-      });
-      authorized = unitCount > 0;
-    }
-
-    if (!authorized && document.submission_id) {
-      const verifierCount = await prisma.tbl_submission_verification.count({
-        where: {
-          submission_id: document.submission_id,
-          verifier_id: user.id,
-        },
-      });
-      authorized = verifierCount > 0;
-    }
-
+    const authorized = await this.canAccessDocument(document, user);
     if (!authorized) {
       return { status: "forbidden" as const };
     }
@@ -374,10 +411,29 @@ class DocumentRepository {
     return await prisma.$transaction(async (tx) => {
       const { groups, users, units, ...data } = body;
 
+      const existing = await tx.tbl_document.findFirst({
+        where: { id, is_deleted: false },
+      });
+      if (!existing) {
+        throw new Error("Dokumen tidak ditemukan.");
+      }
+
+      const fileChanged =
+        Boolean(data.filepath) && data.filepath !== existing.filepath;
+      const resolvedPdfFilepath =
+        data.pdf_filepath !== undefined
+          ? data.pdf_filepath
+          : fileChanged
+          ? data.filepath.toLowerCase().endsWith(".pdf")
+            ? data.filepath
+            : null
+          : existing.pdf_filepath;
+
       const document = await tx.tbl_document.update({
         where: { id },
         data: {
           ...data,
+          pdf_filepath: resolvedPdfFilepath,
           modifier_id: modifier.id,
         },
       });

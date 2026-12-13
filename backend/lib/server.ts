@@ -31,7 +31,7 @@ class App {
 
   private middlewares(): void {
     this.express
-      .use(cors())
+      .use(cors({ exposedHeaders: ["Content-Disposition"] }))
       .use(logger("dev"))
       .use(express.json())
       .use(express.urlencoded({ extended: false }))

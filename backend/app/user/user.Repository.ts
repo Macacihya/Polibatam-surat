@@ -4,6 +4,7 @@ import { PolibatamBiodata, PolibatamResponseBiodata, User } from "../../types";
 import { PolibatamAct } from "../../lib/polibatam";
 import { polibatamInstance } from "../../utils/axios";
 import { USER_ROLE, USER_ROLES, normalizeUserRole } from "../../constants";
+import { normalizeStoredFilepath } from "../../utils/docx-editor";
 
 class UserRepository {
   async fetchAdmins() {
@@ -278,8 +279,8 @@ class UserRepository {
 
   async ToggleUserRole(nip: string, role?: string) {
     return await prisma.$transaction(async (tx) => {
-      const user = await tx.tbm_user.findUnique({
-        where: { nip },
+      const user = await tx.tbm_user.findFirst({
+        where: { nip, is_deleted: false },
       });
 
       if (!user) throw new Error("User not found");
@@ -302,7 +303,7 @@ class UserRepository {
       }
 
       return await tx.tbm_user.update({
-        where: { nip },
+        where: { id: user.id },
         data: {
           is_admin: nextIsAdmin,
           role: nextRole,
@@ -329,6 +330,8 @@ class UserRepository {
       const raw = data.tte_link === null ? "" : String(data.tte_link).trim();
       if (!raw) {
         normalizedTte = null;
+      } else if (raw.includes("/repository/")) {
+        normalizedTte = normalizeStoredFilepath(raw);
       } else if (/^https?:\/\//i.test(raw)) {
         try {
           new URL(raw);
@@ -339,7 +342,7 @@ class UserRepository {
           );
         }
       } else {
-        normalizedTte = raw.replace(/^\/?(repository\/)?/, "");
+        normalizedTte = normalizeStoredFilepath(raw);
       }
     }
 

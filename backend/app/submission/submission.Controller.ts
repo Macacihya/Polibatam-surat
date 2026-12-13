@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { Request, Response } from "express";
-import { ErrorResponse, Ok } from "../../utils/api-response";
+import { ErrorResponse, Forbidden, NotFound, Ok } from "../../utils/api-response";
 import {
   docxToHtml,
   htmlToDocx,
@@ -61,56 +61,25 @@ class SubmissionController {
   async GetById(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
-      const user = req.cookies.user;
-      const role = normalizeUserRole(user);
-
-      const submission = await submissionRepository.FetchById(submission_id);
-      if (!submission) throw new Error("Pengajuan tidak ditemukan.");
-
-      const isAdminOrTuOrPimpinan = (
-        [USER_ROLE.ADMIN, USER_ROLE.STAFF_TU, USER_ROLE.PIMPINAN] as string[]
-      ).includes(role);
-      const isCreator = submission.creator_id === user?.id;
-      const isAssignedVerifier = submission.verifications?.some(
-        (v: any) => v.verifier_id === user?.id || v.verifier?.nip === user?.nip
+      const access = await submissionRepository.checkUserAccess(
+        submission_id,
+        req.cookies.user
       );
 
-      let isStageVerifier = false;
-      if (!isAdminOrTuOrPimpinan && !isCreator && !isAssignedVerifier && user?.id) {
-        const stageVerifier = await prisma.tbm_verification_stage_verifier.findFirst({
-          where: { user_id: user.id },
+      if (access.status === "not_found") {
+        return NotFound({ res, message: "Pengajuan tidak ditemukan." });
+      }
+      if (access.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melihat pengajuan ini.",
         });
-        isStageVerifier = Boolean(stageVerifier);
       }
 
-      let isTagged = false;
-      if (submission.status !== "DRAFT" && user?.id) {
-        const directUser = submission.users?.some((u: any) => u.user_id === user.id);
-        const directUnit =
-          Boolean(user.unit?.trim()) &&
-          submission.units?.some((u: any) => u.unit_name === user.unit);
-        let viaGroup = false;
-        const groupIds = (submission.groups || []).map((g: any) => g.group_id);
-        if (!directUser && !directUnit && groupIds.length > 0) {
-          const membership = await prisma.tbm_group_user.findFirst({
-            where: { user_id: user.id, group_id: { in: groupIds } },
-          });
-          viaGroup = Boolean(membership);
-        }
-        isTagged = Boolean(directUser || directUnit || viaGroup);
-      }
-
-      if (
-        !isAdminOrTuOrPimpinan &&
-        !isCreator &&
-        !isAssignedVerifier &&
-        !isStageVerifier &&
-        !isTagged
-      ) {
-        throw new Error("Anda tidak memiliki hak akses untuk melihat pengajuan ini.");
-      }
-
-      return Ok({ res, data: { ...submission, is_tagged: isTagged } });
+      return Ok({
+        res,
+        data: { ...access.submission, is_tagged: access.isTagged },
+      });
     } catch (error) {
       return ErrorResponse({ res, error });
     }
@@ -360,21 +329,35 @@ class SubmissionController {
   async GetDocumentContent(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
-      const submission = await submissionRepository.FetchById(submission_id);
+      const access = await submissionRepository.checkUserAccess(
+        submission_id,
+        req.cookies.user
+      );
 
-      if (!submission) {
-        throw new Error("Pengajuan tidak ditemukan.");
+      if (access.status === "not_found") {
+        return NotFound({ res, message: "Pengajuan tidak ditemukan." });
+      }
+      if (access.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melihat naskah ini.",
+        });
       }
 
+      const submission = access.submission;
       let html = submission.editor_content || "";
-      if (!html && submission.filepath) {
+      const isPdfFile = Boolean(
+        submission.filepath && submission.filepath.toLowerCase().endsWith(".pdf")
+      );
+
+      if (!html && submission.filepath && !isPdfFile) {
         const docPath = resolvePublicDocxPath(submission.filepath);
         if (fs.existsSync(docPath)) {
           html = docxToHtml(docPath);
         }
       }
 
-      if (!html && submission.template?.filepath) {
+      if (!html && !isPdfFile && submission.template?.filepath) {
         const tplPath = resolvePublicDocxPath(submission.template.filepath);
         if (fs.existsSync(tplPath)) {
           html = docxToHtml(tplPath, {
@@ -403,6 +386,21 @@ class SubmissionController {
   async GetVersions(req: Request, res: Response) {
     try {
       const { id: submission_id } = req.params;
+      const access = await submissionRepository.checkUserAccess(
+        submission_id,
+        req.cookies.user
+      );
+
+      if (access.status === "not_found") {
+        return NotFound({ res, message: "Pengajuan tidak ditemukan." });
+      }
+      if (access.status === "forbidden") {
+        return Forbidden({
+          res,
+          message: "Anda tidak memiliki hak akses untuk melihat riwayat versi.",
+        });
+      }
+
       const versions = await submissionRepository.GetVersions(submission_id);
       return Ok({ res, data: versions });
     } catch (error) {

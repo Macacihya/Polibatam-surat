@@ -114,8 +114,23 @@ class TemplateRepository {
       where: { code: data.code },
     });
 
-    if (existing) {
+    if (existing && !existing.is_deleted) {
       throw new Error(`Template dengan kode "${data.code}" sudah ada.`);
+    }
+
+    if (existing && existing.is_deleted) {
+      return await prisma.tbm_template.update({
+        where: { id: existing.id },
+        data: {
+          title: data.title,
+          type: data.type,
+          description: data.description || "",
+          filepath: data.filepath,
+          schema_fields: data.schema_fields || [],
+          is_active: true,
+          is_deleted: false,
+        },
+      });
     }
 
     return await prisma.tbm_template.create({

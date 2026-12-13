@@ -52,10 +52,32 @@ class DocumentMiddleware {
     next: NextFunction
   ) {
     try {
+      for (const arrayField of ["users", "groups", "units"] as const) {
+        const val = req.body[arrayField] ?? req.body[`${arrayField}[]`];
+        if (Array.isArray(val)) {
+          req.body[arrayField] = val;
+        } else if (typeof val === "string") {
+          try {
+            const parsed = JSON.parse(val);
+            req.body[arrayField] = Array.isArray(parsed)
+              ? parsed
+              : val
+              ? [val]
+              : [];
+          } catch {
+            req.body[arrayField] = val ? [val] : [];
+          }
+        }
+      }
+
       const validate = DocumentSchema.parse(req.body);
 
-      if (validate.users.length < 0 && validate.groups?.length < 0) {
-        throw new Error("Users or Groups is required.");
+      if (
+        validate.users.length === 0 &&
+        validate.groups.length === 0 &&
+        validate.units.length === 0
+      ) {
+        throw new Error("Users, Groups, or Units is required.");
       }
 
       req.body = validate;
