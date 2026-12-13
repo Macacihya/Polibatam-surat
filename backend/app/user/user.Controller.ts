@@ -7,6 +7,7 @@ import UserRepository from "./user.Repository";
 import { tbm_user } from "@prisma/client";
 import { PolibatamAct } from "../../lib/polibatam";
 import verificationRepository from "../verification/verification.Repository";
+import { normalizeUserRole } from "../../constants";
 
 class UserController {
   async GenerateUser(req: Request, res: Response) {
@@ -130,13 +131,15 @@ class UserController {
     try {
       const user = req.cookies.user;
       const fresh = await UserRepository.FetchUserByNIP(user.nip);
+      const targetUser = fresh || user;
       const verifier_stages = await verificationRepository.GetUserVerifierStages(
-        fresh || user
+        targetUser
       );
       return Ok({
         res,
         data: {
-          ...(fresh || user),
+          ...targetUser,
+          role: normalizeUserRole(targetUser),
           verifier_stages,
         },
       });
@@ -159,7 +162,10 @@ class UserController {
 
       return Ok({
         res,
-        data: updated,
+        data: {
+          ...updated,
+          role: normalizeUserRole(updated),
+        },
         message: "Profil dan link TTE berhasil diperbarui.",
       });
     } catch (error) {
