@@ -92,6 +92,8 @@ const toggleFullscreen = () => {
   isFullscreen.value = !isFullscreen.value
 }
 
+const isPdfFile = computed(() => Boolean(props.filepath && props.filepath.toLowerCase().endsWith('.pdf')))
+
 const handleDownload = () => {
   if (props.filepath) {
     window.open(resolveRepositoryUrl(props.filepath), '_blank')
@@ -382,18 +384,18 @@ onBeforeUnmount(() => {
           v-if="filepath"
           size="small"
           variant="tonal"
-          color="primary"
+          :color="isPdfFile ? 'success' : 'primary'"
           density="comfortable"
           class="text-none"
-          title="Unduh berkas .docx asli"
+          :title="isPdfFile ? 'Unduh PDF Resmi' : 'Unduh berkas .docx asli'"
           @click="handleDownload"
         >
           <VIcon
-            icon="tabler-download"
+            :icon="isPdfFile ? 'tabler-file-type-pdf' : 'tabler-download'"
             size="18"
             class="me-1"
           />
-          <span>Unduh .docx</span>
+          <span>{{ isPdfFile ? 'Unduh PDF Resmi' : 'Unduh .docx' }}</span>
         </VBtn>
 
         <VBtn

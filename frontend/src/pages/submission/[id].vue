@@ -299,14 +299,27 @@
                   />
                   <span class="text-h6 font-weight-bold">Pratinjau Naskah Dokumen Surat (Word)</span>
                 </div>
-                <div v-if="submission?.template?.title" class="d-flex align-center gap-2">
+                <div class="d-flex align-center gap-2 flex-wrap">
                   <VChip
+                    v-if="submission?.template?.title"
                     size="small"
                     color="primary"
                     variant="outlined"
                   >
                     Format Template: {{ submission.template.title }}
                   </VChip>
+                  <VBtn
+                    v-if="officialPdfPath"
+                    size="small"
+                    color="success"
+                    variant="flat"
+                    :href="resolveRepositoryUrl(officialPdfPath)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    prepend-icon="tabler-file-type-pdf"
+                  >
+                    Unduh PDF Resmi
+                  </VBtn>
                 </div>
               </div>
 
@@ -314,7 +327,7 @@
               <WordDocumentEditor
                 :model-value="docHtml"
                 :readonly="true"
-                :filepath="docFilepath || submission?.filepath || ''"
+                :filepath="activeDocumentFilepath"
               />
             </div>
 
@@ -670,6 +683,15 @@ const submissionAttachments = computed(() => {
   return []
 })
 
+const activeDocumentFilepath = computed(() => docFilepath.value || submission.value?.filepath || '')
+
+const officialPdfPath = computed(() => {
+  const fp = activeDocumentFilepath.value
+  if (!fp) return ''
+
+  return submission.value?.status === 'PUBLISHED' || fp.toLowerCase().endsWith('.pdf') ? fp : ''
+})
+
 const documentVersions = computed(() => {
   const fromStore = store.state.submission.versions
   if (Array.isArray(fromStore) && fromStore.length > 0) return fromStore
@@ -733,7 +755,12 @@ const openDecision = mode => {
 
 const fetchSubmission = async id => {
   if (!id) return
-  await store.dispatch('submission/GetReport', id)
+  docHtml.value = '<p></p>'
+  docFilepath.value = ''
+
+  const report = await store.dispatch('submission/GetReport', id)
+  if (!report) return
+
   await Promise.all([
     store.dispatch('verification/GetTracking', id),
     store.dispatch('submission/FetchSubmissionVersions', id),
