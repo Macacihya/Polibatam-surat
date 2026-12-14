@@ -9,7 +9,8 @@ import NavBarNotifications from '@/layouts/components/NavBarNotifications.vue'
 import NavBarI18n from '@core/components/I18n.vue'
 import { HorizontalNavLayout } from '@layouts'
 
-const navItems = computed(() => getNavItems())
+const store = useVuex()
+const navItems = computed(() => getNavItems(store.state.app.user))
 
 // SECTION: Loading Indicator
 const isFallbackStateActive = ref(false)

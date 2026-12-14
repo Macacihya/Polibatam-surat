@@ -474,7 +474,7 @@ const handleDelete = async item => {
 }
 
 onMounted(() => {
-  if (!isAdmin()) return router.replace('/403')
+  if (!hasRole('ADMIN', 'STAFF_TU')) return router.replace('/403')
   store.dispatch('documentType/FetchActiveDocumentTypes')
   store.dispatch('numbering/GetPatterns')
 })

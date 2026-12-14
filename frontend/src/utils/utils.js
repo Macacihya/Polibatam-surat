@@ -49,7 +49,14 @@ export const getRoleMeta = userOrRole => {
   return USER_ROLE_META[role] || USER_ROLE_META.PEGAWAI
 }
 
-export const hasRole = (...roles) => {
+export const isAdmin = (user = getCurrentUser()) => {
+  const resolved = user || getCurrentUser()
+  if (!resolved) return false
+
+  return !!resolved.is_admin || getUserRole(resolved) === USER_ROLE.ADMIN
+}
+
+export const hasRoleForUser = (user, ...roles) => {
   const allowed = roles
     .flat()
     .filter(Boolean)
@@ -57,24 +64,20 @@ export const hasRole = (...roles) => {
 
   if (allowed.length === 0) return false
 
-  const user = getCurrentUser()
-  if (!user) return false
+  const resolved = user || getCurrentUser()
+  if (!resolved) return false
+  if (isAdmin(resolved)) return true
 
-  const currentRole = getUserRole(user)
+  const currentRole = getUserRole(resolved)
 
   return allowed.includes(currentRole)
 }
 
-export const isAdmin = () => {
-  const user = getCurrentUser()
-  if (!user) return false
+export const hasRole = (...roles) => hasRoleForUser(getCurrentUser(), ...roles)
 
-  return !!user.is_admin || getUserRole(user) === USER_ROLE.ADMIN
-}
+export const isStaffTU = (user = getCurrentUser()) => getUserRole(user || getCurrentUser()) === USER_ROLE.STAFF_TU
 
-export const isStaffTU = () => getUserRole() === USER_ROLE.STAFF_TU
-
-export const isPimpinan = () => getUserRole() === USER_ROLE.PIMPINAN
+export const isPimpinan = (user = getCurrentUser()) => getUserRole(user || getCurrentUser()) === USER_ROLE.PIMPINAN
 
 export const getBackendOrigin = () => {
   const base = import.meta.env.VITE_API_BASE_URL || ''
@@ -103,18 +106,20 @@ export const formatTanggal = date => {
 // ---- Verifikator ----
 export const IS_VERIFICATION_MOCK = import.meta.env.VITE_VERIFICATION_MOCK === 'true'
 
-export const getVerifierStages = () => {
+export const getVerifierStages = (user = getCurrentUser()) => {
   if (IS_VERIFICATION_MOCK) return [1, 2, 3]
 
   try {
-    const user = getCurrentUser()
+    const resolved = user || getCurrentUser()
 
-    return Array.isArray(user?.verifier_stages) ? user.verifier_stages : []
+    return Array.isArray(resolved?.verifier_stages) ? resolved.verifier_stages : []
   } catch (error) {
     return []
   }
 }
 
-export const isVerifier = () => {
-  return getVerifierStages().length > 0 || hasRole(USER_ROLE.VERIFIKATOR, USER_ROLE.PIMPINAN)
+export const isVerifier = (user = getCurrentUser()) => {
+  const resolved = user || getCurrentUser()
+
+  return isAdmin(resolved) || getVerifierStages(resolved).length > 0 || hasRoleForUser(resolved, USER_ROLE.VERIFIKATOR, USER_ROLE.PIMPINAN)
 }
