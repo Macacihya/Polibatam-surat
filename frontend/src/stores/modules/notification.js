@@ -80,14 +80,22 @@ const notification = {
         state.notifications.splice(index, 1);
       }
     },
+    RESTORE_SNAPSHOT(state, snapshot) {
+      if (!snapshot) return;
+      state.notifications = snapshot.notifications;
+      state.unread_count = snapshot.unread_count;
+    },
   },
   actions: {
-    GetNotifications: async ({ commit }) => {
+    GetNotifications: async ({ commit }, params = {}) => {
       commit("SET_LOADING", true);
       try {
         const result = await axiosInstance({
           url: "/notification",
           method: "GET",
+          params: {
+            unread_only: params?.unread_only !== false ? "true" : undefined,
+          },
         });
 
         const list = result.data?.data?.notifications || [];
@@ -103,7 +111,11 @@ const notification = {
       }
     },
 
-    MarkRead: async ({ commit }, id) => {
+    MarkRead: async ({ commit, state }, id) => {
+      const snapshot = {
+        notifications: state.notifications.map((n) => ({ ...n })),
+        unread_count: state.unread_count,
+      };
       commit("MARK_ITEM_READ", id);
       try {
         await axiosInstance({
@@ -111,11 +123,17 @@ const notification = {
           method: "PUT",
         });
       } catch (error) {
+        commit("RESTORE_SNAPSHOT", snapshot);
+        toast.error(error.response?.data?.message || "Gagal menandai notifikasi dibaca");
         console.error("Gagal menandai notifikasi dibaca:", error);
       }
     },
 
-    MarkUnread: async ({ commit }, id) => {
+    MarkUnread: async ({ commit, state }, id) => {
+      const snapshot = {
+        notifications: state.notifications.map((n) => ({ ...n })),
+        unread_count: state.unread_count,
+      };
       commit("MARK_ITEM_UNREAD", id);
       try {
         await axiosInstance({
@@ -123,11 +141,17 @@ const notification = {
           method: "PUT",
         });
       } catch (error) {
+        commit("RESTORE_SNAPSHOT", snapshot);
+        toast.error(error.response?.data?.message || "Gagal menandai notifikasi belum dibaca");
         console.error("Gagal menandai notifikasi belum dibaca:", error);
       }
     },
 
-    MarkAllRead: async ({ commit }) => {
+    MarkAllRead: async ({ commit, state }) => {
+      const snapshot = {
+        notifications: state.notifications.map((n) => ({ ...n })),
+        unread_count: state.unread_count,
+      };
       commit("MARK_ALL_ITEMS_READ");
       try {
         await axiosInstance({
@@ -136,11 +160,17 @@ const notification = {
         });
         toast.success("Semua notifikasi ditandai telah dibaca");
       } catch (error) {
+        commit("RESTORE_SNAPSHOT", snapshot);
+        toast.error(error.response?.data?.message || "Gagal menandai semua notifikasi dibaca");
         console.error("Gagal menandai semua dibaca:", error);
       }
     },
 
-    RemoveNotification: async ({ commit }, id) => {
+    RemoveNotification: async ({ commit, state }, id) => {
+      const snapshot = {
+        notifications: state.notifications.map((n) => ({ ...n })),
+        unread_count: state.unread_count,
+      };
       commit("REMOVE_ITEM", id);
       try {
         await axiosInstance({
@@ -148,6 +178,8 @@ const notification = {
           method: "DELETE",
         });
       } catch (error) {
+        commit("RESTORE_SNAPSHOT", snapshot);
+        toast.error(error.response?.data?.message || "Gagal menghapus notifikasi");
         console.error("Gagal menghapus notifikasi:", error);
       }
     },

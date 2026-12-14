@@ -1,20 +1,27 @@
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { useRouter } from 'vue-router'
 
 const store = useStore()
 const router = useRouter()
+const showAll = ref(false)
 
-// Sembunyikan notifikasi yang sudah dibaca (!n.isSeen) dari dropdown tanpa menghapus di DB (FR-24)
-const notifications = computed(() => (store.state.notification?.notifications || []).filter(n => !n.isSeen))
+// Secara default tampilkan notifikasi yang belum dibaca (!n.isSeen), kecuali user klik "Lihat Semua" (FR-24)
+const notifications = computed(() => {
+  const list = store.state.notification?.notifications || []
+
+  return showAll.value ? list : list.filter(n => !n.isSeen)
+})
+
+const unreadCount = computed(() => store.state.notification?.unread_count ?? 0)
 
 let pollTimer = null
 
 const fetchNotifications = () => {
   const token = localStorage.getItem('App-Token')
   if (token) {
-    store.dispatch('notification/GetNotifications')
+    store.dispatch('notification/GetNotifications', { unread_only: !showAll.value })
   }
 }
 
@@ -68,14 +75,22 @@ const handleNotificationClick = notification => {
     router.push(notification.link).catch(() => {})
   }
 }
+
+const toggleViewAll = () => {
+  showAll.value = !showAll.value
+  fetchNotifications()
+}
 </script>
 
 <template>
   <Notifications
     :notifications="notifications"
+    :unread-count="unreadCount"
+    :view-all-label="showAll ? 'Tampilkan Belum Dibaca' : 'Lihat Semua Notifikasi'"
     @remove="removeNotification"
     @read="markRead"
     @unread="markUnRead"
     @click:notification="handleNotificationClick"
+    @click:view-all="toggleViewAll"
   />
 </template>
