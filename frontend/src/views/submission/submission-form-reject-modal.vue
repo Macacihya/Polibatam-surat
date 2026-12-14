@@ -13,15 +13,19 @@ const emit = defineEmits([
 const store = useVuex()
 const reject_remarks = ref("")
 const is_update = computed(() => store.state.submission.is_update)
+const loading = computed(() => store.state.submission.loading.form)
 
 const handleUpdateStatus = async () => {
-  store.dispatch("submission/UpdateStatus", { 
+  const ok = await store.dispatch("submission/UpdateStatus", { 
     id: is_update.value,
     status: "REJECTED",
     reject_remarks: reject_remarks.value,
   })
 
-  emit('update:isDialogVisible', false)
+  if (ok) {
+    reject_remarks.value = ""
+    emit('update:isDialogVisible', false)
+  }
 }
 </script>
 
@@ -62,6 +66,7 @@ const handleUpdateStatus = async () => {
 
             <VBtn
               type="submit"
+              :loading="loading"
               @click="handleUpdateStatus"
             >
               Tolak

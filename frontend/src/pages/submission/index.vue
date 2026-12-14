@@ -170,6 +170,7 @@ const selectedType = ref(route.query.type || "ALL")
 const isDialogFormRejectVisible = ref(false)
 
 const onChangeTab = tab => {
+  activeTab.value = tab
   table_options.value = { page: 1 }
   router.push({ query: { ...route.query, tab } })
   refetch()
@@ -357,8 +358,10 @@ const handleUpdateStatus = async (submission_id, status) => {
   }
   const confirm = await SwalUpdateStatus(status)
   if (confirm) {
-    store.dispatch("submission/UpdateStatus", { id: submission_id, status })
-    onChangeTab(status)
+    const ok = await store.dispatch("submission/UpdateStatus", { id: submission_id, status })
+    if (ok) {
+      onChangeTab(status)
+    }
   }
 }
 
