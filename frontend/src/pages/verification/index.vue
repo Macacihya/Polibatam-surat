@@ -315,12 +315,13 @@ const table_options = computed({
   set: value => store.commit('verification/SET_APPROVALS_OPTIONS', value),
 })
 
-const refetch = () => store.dispatch('verification/GetApprovals', { stage: activeStage.value })
+const refetch = (stageOverride = activeStage.value) => store.dispatch('verification/GetApprovals', { stage: stageOverride })
 
 const onChangeStage = stage => {
+  activeStage.value = stage
   router.push({ query: { stage } })
   table_options.value = { page: 1 }
-  refetch()
+  refetch(stage)
 }
 
 const openDecision = (item, mode) => {
@@ -329,11 +330,13 @@ const openDecision = (item, mode) => {
   isDecisionVisible.value = true
 }
 
+onBeforeMount(() => {
+  table_options.value = { search: '', page: 1 }
+})
+
 onMounted(() => {
   // Menu ini hanya untuk akun yang terdaftar sebagai verifikator / pimpinan / admin
   if (!isVerifier()) return router.replace('/403')
   store.dispatch('verification/GetStages')
-  table_options.value = { search: '', page: 1 }
-  refetch()
 })
 </script>

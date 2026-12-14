@@ -100,7 +100,10 @@
             </VTab>
           </VTabs>
           <VCardText class="">
-            <VWindow v-model="currentTab">
+            <VWindow
+              v-model="currentTab"
+              eager
+            >
               <VWindowItem value="pegawai">
                 <TableSelectUser v-model="users" />
               </VWindowItem>
@@ -177,8 +180,8 @@ const handleClose = () => {
 const handleSubmit = async e => {
   const { valid } = await e
 
-  if(users.value.length === 0 && groups.value.length === 0){
-    toast.error('Pegawai atau Group harus diisi')
+  if(users.value.length === 0 && units.value.length === 0 && groups.value.length === 0){
+    toast.error('Minimal satu penerima (Pegawai, Unit, atau Group) harus diisi')
     
     return
   }

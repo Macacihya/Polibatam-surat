@@ -67,16 +67,14 @@ const store = useVuex()
 const selected = ref([])
 
 watch(() => props.modelValue, newValue => {
-  selected.value = newValue
-})
+  selected.value = Array.isArray(newValue) ? [...newValue] : []
+}, { immediate: true })
 
 watch(() => selected.value, value => {
   emit('update:modelValue', value)
 })
 
 const refetch = () => store.dispatch('user/GetReports')
-
-onMounted(() => refetch())
 
 const table_options = computed({
   get: () => store.state.user.table_options,

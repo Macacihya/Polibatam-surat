@@ -101,8 +101,8 @@
           <!-- Actions -->
           <template #item.code="{ item }">
             <RouterLink
-              to="#"
-              @click="handleDetail(item.id)"
+              :to="`/document/${item.id}`"
+              @click.prevent="handleDetail(item.id)"
             >
               {{ item.code }}
             </RouterLink>
@@ -131,11 +131,6 @@
         </VDataTableServer>
       </VCardText>
     </VCard>
-
-    <DocumentDetailModal
-      :is-open="modalDetail"
-      @handle-close="handleDetail"
-    />
 
     <DocumentFormModal
       :is-open="modalForm"
@@ -167,7 +162,6 @@ const store = useVuex()
 
 const range = ref('')
 const selectedDocType = ref('ALL')
-const modalDetail = ref(false)
 const modalForm = ref(false)
 
 const docTypeFilterOptions = computed(() => {
@@ -303,6 +297,5 @@ onMounted(() => {
   if (props.documentType === 'ALL') {
     store.dispatch('documentType/FetchActiveDocumentTypes')
   }
-  refetch()
 })
 </script>

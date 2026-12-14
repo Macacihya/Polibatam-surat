@@ -30,6 +30,11 @@ const document = {
       total_items: 0,
       total_pages: 0,
     },
+    filter: {
+      type: undefined,
+      start_date: "",
+      end_date: "",
+    },
     form: { ...form },
     is_update: "",
 
@@ -42,6 +47,9 @@ const document = {
     },
     SET_OPTIONS_TABLE(state, payload) {
       Object.assign(state.table_options, payload);
+    },
+    SET_FILTER(state, payload) {
+      Object.assign(state.filter, payload);
     },
     SET_FORM(state, payload) {
       state.form[payload.key] = payload.value;
@@ -67,6 +75,16 @@ const document = {
         value: true,
       });
 
+      if (params !== undefined) {
+        context.commit("SET_FILTER", {
+          type: params.type,
+          start_date: params.start_date ?? "",
+          end_date: params.end_date ?? "",
+        });
+      }
+
+      const activeFilter = params !== undefined ? params : context.state.filter;
+
       try {
         const result = await axiosInstance({
           url: `/document`,
@@ -76,7 +94,7 @@ const document = {
             page_size: context.state.table_options.page_size,
             search: context.state.table_options.search,
 
-            ...params,
+            ...activeFilter,
           },
         });
 
@@ -90,7 +108,7 @@ const document = {
         });
       } catch (error) {
         console.log(error);
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal memuat daftar dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "reports",
@@ -114,7 +132,7 @@ const document = {
 
         return result.data.data.id;
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal memuat detail dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "report",
@@ -144,13 +162,14 @@ const document = {
         });
 
         context.dispatch("GetReports", {
-          type: params?.listType || payload.type,
+          ...context.state.filter,
+          type: context.state.filter.type || params?.listType || payload.type,
         });
         toast.success(result.data.message);
 
         return true;
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal menambahkan dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",
@@ -186,7 +205,7 @@ const document = {
 
         context.commit("SET_IS_UPDATE", document_id);
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal memuat data dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",
@@ -216,14 +235,15 @@ const document = {
         });
 
         context.dispatch("GetReports", {
-          type: params?.listType || payload.type,
+          ...context.state.filter,
+          type: context.state.filter.type || params?.listType || payload.type,
         });
         toast.success(result.data.message);
 
         return true;
       } catch (error) {
         console.log(error);
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal memperbarui dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",
@@ -247,7 +267,7 @@ const document = {
 
         return true;
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Gagal menghapus dokumen");
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "report",
