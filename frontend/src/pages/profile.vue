@@ -352,11 +352,23 @@ const handleSubmit = async () => {
       tte_file: file,
     })
   } else {
-    success = await store.dispatch('user/UpdateProfile', {
+    const trimmedTte = form.value.tte_link?.trim() || ''
+    const serverTte = String(profile.value?.tte_link || '').trim()
+    const isUnchangedRepositoryPreview = Boolean(
+      serverTte &&
+      trimmedTte === serverTte &&
+      /\/repository\//i.test(trimmedTte),
+    )
+
+    const updatePayload = {
       email: form.value.email?.trim() || '',
       line_number: form.value.line_number?.trim() || '',
-      tte_link: form.value.tte_link?.trim() || '',
-    })
+    }
+    if (!isUnchangedRepositoryPreview) {
+      updatePayload.tte_link = trimmedTte
+    }
+
+    success = await store.dispatch('user/UpdateProfile', updatePayload)
   }
 
   if (success) {

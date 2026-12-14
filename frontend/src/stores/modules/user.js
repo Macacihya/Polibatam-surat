@@ -285,14 +285,18 @@ const user = {
             headers: { "Content-Type": "multipart/form-data" },
           })
         } else {
+          const body = {
+            email: payload.email,
+            line_number: payload.line_number,
+          }
+          if (payload.tte_link !== undefined) {
+            body.tte_link = payload.tte_link
+          }
+
           result = await axiosInstance({
             url: `/user/profile`,
             method: "PUT",
-            data: {
-              tte_link: payload.tte_link ?? "",
-              email: payload.email,
-              line_number: payload.line_number,
-            },
+            data: body,
           })
         }
 
