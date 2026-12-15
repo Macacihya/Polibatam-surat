@@ -8,6 +8,7 @@ import {
 import { tbm_user } from "@prisma/client";
 import documentRepository from "../document/document.Repository";
 import numberingRepository from "../numbering/numbering.Repository";
+import verificationRepository from "../verification/verification.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
 import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
@@ -105,6 +106,7 @@ class SubmissionRepository {
       title,
       message,
       extraUserIds = [],
+      excludeUserIds = [],
       pendingEmails,
     }: {
       stage: number;
@@ -112,6 +114,7 @@ class SubmissionRepository {
       title: string;
       message: string;
       extraUserIds?: (string | null | undefined)[];
+      excludeUserIds?: (string | null | undefined)[];
       pendingEmails?: PendingEmail[];
     }
   ) {
@@ -120,12 +123,15 @@ class SubmissionRepository {
       select: { user_id: true },
     });
 
+    const excluded = new Set(
+      excludeUserIds.filter((id): id is string => Boolean(id))
+    );
     const targets = Array.from(
       new Set([
         ...extraUserIds.filter((id): id is string => Boolean(id)),
         ...stageVerifiers.map((v) => v.user_id),
       ])
-    );
+    ).filter((id) => !excluded.has(id));
 
     if (targets.length === 0) return;
 
@@ -168,7 +174,9 @@ class SubmissionRepository {
       const unit = await tx.tbm_unit.findFirst({
         where: { name: creator.unit, is_deleted: false },
       });
-      if (unit?.leader_id) stage1VerifierId = unit.leader_id;
+      if (unit?.leader_id && unit.leader_id !== creator.id) {
+        stage1VerifierId = unit.leader_id;
+      }
     }
 
     const stages = await tx.tbm_verification_stage.findMany({
@@ -180,8 +188,14 @@ class SubmissionRepository {
     const stage2Config = stages.find((s) => s.id === 2);
     const stage3Config = stages.find((s) => s.id === 3);
 
+    const pickNonCreator = (
+      verifiers?: { user_id: string }[]
+    ): string | undefined =>
+      (verifiers?.find((v) => v.user_id !== creator?.id) || verifiers?.[0])
+        ?.user_id;
+
     if (!stage1VerifierId && stage1Config?.verifiers.length) {
-      stage1VerifierId = stage1Config.verifiers[0].user_id;
+      stage1VerifierId = pickNonCreator(stage1Config.verifiers) || null;
     }
     if (!stage1VerifierId) {
       const fallback1 = await tx.tbm_user.findFirst({
@@ -190,7 +204,7 @@ class SubmissionRepository {
       stage1VerifierId = fallback1?.id || "198001012005";
     }
 
-    let stage2VerifierId = stage2Config?.verifiers[0]?.user_id;
+    let stage2VerifierId = pickNonCreator(stage2Config?.verifiers);
     if (!stage2VerifierId) {
       const fallback2 = await tx.tbm_user.findFirst({
         where: { nip: { in: ["197903032003", "wadir", "staff"] } },
@@ -198,7 +212,7 @@ class SubmissionRepository {
       stage2VerifierId = fallback2?.id || "wadir";
     }
 
-    let stage3VerifierId = stage3Config?.verifiers[0]?.user_id;
+    let stage3VerifierId = pickNonCreator(stage3Config?.verifiers);
     if (!stage3VerifierId) {
       const fallback3 = await tx.tbm_user.findFirst({
         where: { nip: { in: ["direktur", "197903032003"] } },
@@ -242,6 +256,7 @@ class SubmissionRepository {
       title: `Tugas ${stage1Name} (Tahap 1)`,
       message: `Pengajuan "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
       extraUserIds: [stage1VerifierId],
+      excludeUserIds: [submission.creator_id],
       pendingEmails,
     });
   }
@@ -260,6 +275,8 @@ class SubmissionRepository {
     search?: string;
     user: tbm_user;
   }) {
+    const stageConfigs = await verificationRepository.GetStages();
+
     return await prisma.$transaction(async (tx) => {
       // Base constraints
       const baseFilter: Prisma.tbl_submissionWhereInput = {
@@ -309,7 +326,7 @@ class SubmissionRepository {
           this.buildMeta(tx, metaWhere),
         ]);
 
-        return this.buildResponse(results, count, page, page_size, meta);
+        return this.buildResponse(results, count, page, page_size, meta, stageConfigs);
       }
 
       // Non-admins: creator, assigned verifier, or tagged user/group/unit (non-draft)
@@ -374,7 +391,7 @@ class SubmissionRepository {
         this.buildMeta(tx, metaWhere),
       ]);
 
-      return this.buildResponse(results, count, page, page_size, meta);
+      return this.buildResponse(results, count, page, page_size, meta, stageConfigs);
     });
   }
 
@@ -385,10 +402,19 @@ class SubmissionRepository {
     count: number,
     page: number,
     page_size: number,
-    meta: any
+    meta: any,
+    stageConfigs: { stage: number; name: string; is_by_unit?: boolean; verifiers: any[] }[] = []
   ) {
+    const enriched = results.map((r) => ({
+      ...r,
+      verification_steps: verificationRepository.buildTrackingSteps(
+        r,
+        stageConfigs
+      ),
+    }));
+
     return {
-      data: results,
+      data: enriched,
       meta,
       pagination: {
         page,
@@ -764,6 +790,7 @@ class SubmissionRepository {
           title: "Pengajuan Diajukan Ulang (Revisi)",
           message: `Pengajuan "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
           extraUserIds: [firstVerification?.verifier_id],
+          excludeUserIds: [submission.creator_id],
           pendingEmails,
         });
       } else if (existingSubmission?.status == SubmissionStatus.REVISION) {
@@ -1124,6 +1151,11 @@ class SubmissionRepository {
 
       const isAdmin =
         Boolean(user.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
+      if (!isAdmin && submission.creator_id && submission.creator_id === user.id) {
+        throw new Error(
+          "Anda tidak dapat memverifikasi pengajuan yang Anda buat sendiri."
+        );
+      }
       const isStageCandidate = Boolean(
         stageConfig?.verifiers.some((v) => v.user_id === user.id)
       );
@@ -1312,6 +1344,7 @@ class SubmissionRepository {
           title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
           message: `Pengajuan "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
           extraUserIds: [nextVerification?.verifier_id],
+          excludeUserIds: [submission.creator_id],
           pendingEmails,
         });
 
