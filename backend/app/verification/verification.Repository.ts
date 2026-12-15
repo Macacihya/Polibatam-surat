@@ -27,7 +27,11 @@ class VerificationRepository {
         where: {
           verifier_id: user.id,
           status: "PENDING",
-          submission: { is_deleted: false, status: SubmissionStatus.POSTED },
+          submission: {
+            is_deleted: false,
+            status: SubmissionStatus.POSTED,
+            creator_id: { not: user.id },
+          },
         },
         select: { stage: true },
       }),
@@ -210,6 +214,21 @@ class VerificationRepository {
     const skip = (Number(page) - 1) * Number(page_size);
     const take = Number(page_size);
 
+    if (!user?.id) {
+      return {
+        rows: [],
+        pagination: {
+          page: Number(page),
+          page_size: Number(page_size),
+          total_items: 0,
+          total_pages: 1,
+        },
+        meta: {
+          per_stage: { 1: 0, 2: 0, 3: 0 },
+        },
+      };
+    }
+
     const isAdmin =
       Boolean(user?.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
 
@@ -231,9 +250,10 @@ class VerificationRepository {
         is_deleted: false,
         status: SubmissionStatus.POSTED,
         current_stage: targetStage,
+        ...(!isAdmin ? { creator_id: { not: user.id } } : {}),
       };
 
-      if (isAdmin || !user?.id) return base;
+      if (isAdmin) return base;
 
       const sc = stageConfigMap.get(targetStage);
       const isGlobalStageVerifier = Boolean(
@@ -349,6 +369,7 @@ class VerificationRepository {
         created_at: r.created_at,
         stage_entered_at: r.updated_at,
         verifications: stageDetails,
+        verification_steps: this.buildTrackingSteps(r, stageConfigs),
       };
     });
 
@@ -364,6 +385,93 @@ class VerificationRepository {
         per_stage: { 1: count1, 2: count2, 3: count3 },
       },
     };
+  }
+
+  /** Bentuk payload progres tahapan seragam untuk stepper detail & hover preview. */
+  buildTrackingSteps(
+    submission: {
+      status: string;
+      current_stage?: number | null;
+      total_stages?: number | null;
+      verifications?: any[];
+    },
+    stageConfigs: { stage: number; name: string; is_by_unit?: boolean; verifiers: any[] }[] = []
+  ) {
+    const stageConfig =
+      stageConfigs.length > 0
+        ? stageConfigs.map((s) => ({
+            stage: s.stage,
+            name: s.name,
+            is_by_unit: s.is_by_unit,
+            verifiers: s.verifiers,
+          }))
+        : [
+            { stage: 1, name: "Verifikasi Kepala Unit", is_by_unit: true, verifiers: [] as any[] },
+            { stage: 2, name: "Verifikasi Wakil Direktur", is_by_unit: false, verifiers: [] as any[] },
+            { stage: 3, name: "Pengesahan Direktur", is_by_unit: false, verifiers: [] as any[] },
+          ];
+
+    const verifications = submission.verifications || [];
+    const currentStage = Number(submission.current_stage) || 1;
+    const totalStages = Number(submission.total_stages) || 3;
+
+    return stageConfig.map((sc) => {
+      const v = verifications.find((x) => x.stage === sc.stage);
+      let state = "PENDING";
+
+      if (v?.status === "APPROVED") {
+        state = "DONE";
+      } else if (v?.status === "REVISION") {
+        state = "REVISION";
+      } else if (v?.status === "REJECTED") {
+        state = "REJECTED";
+      } else if (
+        submission.status === SubmissionStatus.REVISION &&
+        currentStage === sc.stage
+      ) {
+        state = "REVISION";
+      } else if (
+        submission.status === SubmissionStatus.REJECTED &&
+        currentStage === sc.stage
+      ) {
+        state = "REJECTED";
+      } else if (
+        ["APPROVED", "PUBLISHED"].includes(submission.status) &&
+        sc.stage <= totalStages
+      ) {
+        state = "DONE";
+      } else if (
+        submission.status !== SubmissionStatus.DRAFT &&
+        sc.stage < currentStage
+      ) {
+        state = "DONE";
+      } else if (
+        sc.stage === currentStage &&
+        submission.status === SubmissionStatus.POSTED
+      ) {
+        state = "CURRENT";
+      }
+
+      const acted = state === "DONE" || state === "REVISION" || state === "REJECTED";
+      const candidateVerifiers =
+        sc.is_by_unit && v?.verifier
+          ? [v.verifier]
+          : sc.verifiers && sc.verifiers.length > 0
+          ? sc.verifiers
+          : v?.verifier
+          ? [v.verifier]
+          : [];
+
+      return {
+        stage: sc.stage,
+        name: v?.stage_name || sc.name,
+        state,
+        verifiers: acted && v?.verifier ? [v.verifier] : candidateVerifiers,
+        acted_by: acted ? v?.verifier : null,
+        acted_at: acted ? v?.acted_at || v?.updated_at : null,
+        remarks: state === "REJECTED" || state === "REVISION" ? v?.remarks : null,
+      };
+    });
   }
 
   async GetTracking(submission_id: string) {
@@ -386,75 +494,9 @@ class VerificationRepository {
 
     if (!submission) throw new Error("Pengajuan tidak ditemukan");
 
-    const stageConfig =
-      stageConfigs.length > 0
-        ? stageConfigs.map((s) => ({
-            stage: s.stage,
-            name: s.name,
-            verifiers: s.verifiers,
-          }))
-        : [
-            { stage: 1, name: "Verifikasi Kepala Unit", verifiers: [] as any[] },
-            { stage: 2, name: "Verifikasi Wakil Direktur", verifiers: [] as any[] },
-            { stage: 3, name: "Pengesahan Direktur", verifiers: [] as any[] },
-          ];
-
-    const steps = stageConfig.map((sc) => {
-      const v = submission.verifications.find((x) => x.stage === sc.stage);
-      let state = "PENDING";
-
-      if (v?.status === "APPROVED") {
-        state = "DONE";
-      } else if (v?.status === "REVISION") {
-        state = "REVISION";
-      } else if (v?.status === "REJECTED") {
-        state = "REJECTED";
-      } else if (
-        submission.status === SubmissionStatus.REVISION &&
-        submission.current_stage === sc.stage
-      ) {
-        state = "REVISION";
-      } else if (
-        submission.status === SubmissionStatus.REJECTED &&
-        submission.current_stage === sc.stage
-      ) {
-        state = "REJECTED";
-      } else if (
-        ["APPROVED", "PUBLISHED"].includes(submission.status) &&
-        sc.stage <= (submission.total_stages || 3)
-      ) {
-        state = "DONE";
-      } else if (sc.stage < submission.current_stage) {
-        state = "DONE";
-      } else if (
-        sc.stage === submission.current_stage &&
-        submission.status === SubmissionStatus.POSTED
-      ) {
-        state = "CURRENT";
-      }
-
-      const acted = state === "DONE" || state === "REVISION" || state === "REJECTED";
-      const candidateVerifiers =
-        sc.verifiers && sc.verifiers.length > 0
-          ? sc.verifiers
-          : v?.verifier
-          ? [v.verifier]
-          : [];
-
-      return {
-        stage: sc.stage,
-        name: v?.stage_name || sc.name,
-        state,
-        verifiers: acted && v?.verifier ? [v.verifier] : candidateVerifiers,
-        acted_by: acted ? v?.verifier : null,
-        acted_at: acted ? v?.acted_at || v?.updated_at : null,
-        remarks: state === "REJECTED" || state === "REVISION" ? v?.remarks : null,
-      };
-    });
-
     return {
       current_stage: submission.current_stage,
-      steps,
+      steps: this.buildTrackingSteps(submission, stageConfigs),
     };
   }
 }
