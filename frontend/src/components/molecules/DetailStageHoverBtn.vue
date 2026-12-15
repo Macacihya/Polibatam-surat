@@ -108,6 +108,7 @@ const resolvedSteps = computed(() => {
     if (v?.status === 'APPROVED') state = 'DONE'
     else if (v?.status === 'REVISION') state = 'REVISION'
     else if (v?.status === 'REJECTED') state = 'REJECTED'
+    else if (v?.status === 'NEEDS_REPLACEMENT') state = 'NEEDS_REPLACEMENT'
     else if (status === 'REVISION' && currentStage === st) state = 'REVISION'
     else if (status === 'REJECTED' && currentStage === st) state = 'REJECTED'
     else if (['APPROVED', 'PUBLISHED'].includes(status) && st <= totalStages) state = 'DONE'
@@ -115,9 +116,15 @@ const resolvedSteps = computed(() => {
     else if (status === 'POSTED' && st === currentStage) state = 'CURRENT'
 
     const acted = ['DONE', 'REVISION', 'REJECTED'].includes(state)
-    const verifiers = Array.isArray(v?.candidate_verifiers) && v.candidate_verifiers.length > 0
-      ? v.candidate_verifiers
-      : (v?.verifier ? [v.verifier] : [])
+    const creatorId = props.item?.creator_id || props.item?.creator?.id
+    const rawCandidates = state === 'NEEDS_REPLACEMENT'
+      ? []
+      : (Array.isArray(v?.candidate_verifiers) && v.candidate_verifiers.length > 0
+          ? v.candidate_verifiers
+          : (v?.verifier ? [v.verifier] : []))
+    const verifiers = creatorId
+      ? rawCandidates.filter(u => u && u.id !== creatorId)
+      : rawCandidates
 
     return {
       stage: st,

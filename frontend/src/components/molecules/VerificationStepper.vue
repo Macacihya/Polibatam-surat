@@ -53,6 +53,9 @@
           <template v-else-if="step.state === 'CURRENT'">
             Menunggu: {{ names(step.verifiers) }}
           </template>
+          <template v-else-if="step.state === 'NEEDS_REPLACEMENT'">
+            Menunggu Admin menunjuk verifikator pengganti
+          </template>
           <template v-else>
             Belum diproses
           </template>
@@ -85,6 +88,7 @@ defineProps({
 const STATE_META = {
   DONE: { color: 'success', icon: 'tabler-check', label: 'Selesai' },
   CURRENT: { color: 'warning', icon: 'tabler-clock', label: 'Sedang diproses' },
+  NEEDS_REPLACEMENT: { color: 'error', icon: 'tabler-user-exclamation', label: 'Perlu Pengganti' },
   REVISION: { color: 'warning', icon: 'tabler-edit', label: 'Perlu Revisi' },
   PENDING: { color: 'secondary', icon: 'tabler-circle-dashed', label: 'Menunggu giliran' },
   REJECTED: { color: 'error', icon: 'tabler-x', label: 'Ditolak' },

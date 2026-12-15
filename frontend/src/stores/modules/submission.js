@@ -639,6 +639,37 @@ const submission = {
       }
     },
 
+    ReplaceStageVerifier: async (context, { submission_id, stage, verifier_id }) => {
+      context.commit("SET_IS_LOADING", {
+        key: "form",
+        value: true,
+      });
+
+      try {
+        const result = await axiosInstance({
+          url: `/submission/${submission_id}/replace-verifier`,
+          method: "PUT",
+          data: { stage, verifier_id },
+        });
+
+        toast.success(
+          result.data?.message || `Verifikator pengganti Tahap ${stage} berhasil ditetapkan`,
+          { description: "Notifikasi telah dikirim ke verifikator pengganti." }
+        );
+
+        return result.data?.data || true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal menunjuk verifikator pengganti");
+
+        return null;
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        });
+      }
+    },
+
     Publish: async (context, submission_id) => {
       context.commit("SET_IS_LOADING", {
         key: "form",

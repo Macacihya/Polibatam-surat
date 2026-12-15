@@ -37,21 +37,6 @@
         offset="14px"
       >
         <VList>
-          <!-- 👉 Profil & Link TTE -->
-          <VListItem to="/profile">
-            <template #prepend>
-              <VIcon
-                class="me-2"
-                icon="tabler-user-cog"
-                size="22"
-              />
-            </template>
-
-            <VListItemTitle>Profil & Link TTE</VListItemTitle>
-          </VListItem>
-
-          <VDivider class="my-1" />
-
           <!-- 👉 Logout -->
           <VListItem @click="() => handleLogout()">
             <template #prepend>

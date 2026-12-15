@@ -39,10 +39,8 @@ export async function generateDocumentBarcode(
   };
 
   const payloadJson = JSON.stringify(payload);
-  // If signer has a verified TTE link, encode structured info with TTE link cleanly
-  const qrContent = payload.tte_link
-    ? `${payload.tte_link}\n---\nNama: ${payload.nama}\nNIK: ${payload.nik}\nJudul: ${payload.judul_dokumen}\nNo: ${payload.nomor_surat || "-"}`
-    : payloadJson;
+  // Render Link TTE murni ke dalam QR Barcode agar hasil scan langsung mengarah ke URL TTE
+  const qrContent = payload.tte_link ? payload.tte_link : payloadJson;
 
   const fileName = `qr-${input.document_id || Date.now()}.png`;
   const qrFilePath = path.join(BARCODE_DIR, fileName);

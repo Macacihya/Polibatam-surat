@@ -354,7 +354,7 @@ const signerInfo = computed(() => {
   verifications.sort((a, b) => Number(b.stage || 0) - Number(a.stage || 0))
   const approvedVerifier = verifications.find(v => v.status === 'APPROVED' && v.verifier)?.verifier
 
-  return approvedVerifier || data?.creator || getCurrentUser()
+  return approvedVerifier || getCurrentUser()
 })
 
 const signerFullName = computed(() => {
@@ -391,7 +391,7 @@ const buildQrPreview = async () => {
 
   const tteLink = signer.tte_link || null
   const qrContent = tteLink
-    ? `${tteLink}\n---\nNama: ${signer.nama || '-'}\nNIK: ${signer.nip || '-'}\nJudul: ${localTitle.value || '-'}\nNo: ${localCode.value || '-'}`
+    ? resolveRepositoryUrl(tteLink)
     : JSON.stringify({
         nama: signer.nama || '-',
         nik: signer.nip || '-',

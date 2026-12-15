@@ -9,7 +9,7 @@ import {
   resolvePublicDocxPath,
 } from "../../utils/docx-editor";
 import templateRepository from "../template/template.Repository";
-import { DraftDocumentSchema } from "./submission.Schema";
+import { DraftDocumentSchema, ReplaceStageVerifierSchema } from "./submission.Schema";
 import submissionRepository from "./submission.Repository";
 import { USER_ROLE, normalizeUserRole } from "../../constants";
 import prisma from "../../lib/prisma";
@@ -240,6 +240,28 @@ class SubmissionController {
         res,
         data: submission,
         message: "Verifikator berhasil ditugaskan dan notifikasi telah dikirim.",
+      });
+    } catch (error) {
+      return ErrorResponse({ res, error });
+    }
+  }
+
+  async ReplaceStageVerifier(req: Request, res: Response) {
+    try {
+      const { id: submission_id } = req.params;
+      const parsed = ReplaceStageVerifierSchema.parse(req.body);
+
+      const submission = await submissionRepository.ReplaceStageVerifier({
+        submission_id,
+        stage: parsed.stage,
+        verifier_id: parsed.verifier_id,
+        actor: req.cookies.user,
+      });
+
+      return Ok({
+        res,
+        data: submission,
+        message: `Verifikator pengganti Tahap ${parsed.stage} berhasil ditetapkan.`,
       });
     } catch (error) {
       return ErrorResponse({ res, error });

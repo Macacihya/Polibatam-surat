@@ -26,12 +26,6 @@ export const getNavItems = (user = null) => {
     }] : []),
 
     {
-      title: 'Profil & Link TTE',
-      icon: { icon: 'tabler-user-circle' },
-      to: { name: 'profile' },
-    },
-
-    {
       title: 'Setup',
       icon: { icon: 'tabler-settings' },
       to: { name: '' },
@@ -50,6 +44,11 @@ export const getNavItems = (user = null) => {
       ],
     },
     { title: 'UU RI', icon: { icon: 'tabler-book' }, to: { name: 'regulation' } },
+    {
+      title: 'Profil & Link TTE',
+      icon: { icon: 'tabler-user-circle' },
+      to: { name: 'profile' },
+    },
   ]
 }
 

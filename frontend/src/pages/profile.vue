@@ -260,6 +260,7 @@
 
 <script setup>
 import { getRoleMeta } from '@/utils/utils'
+import { toast } from 'vue-sonner'
 
 const store = useVuex()
 const refForm = ref(null)
@@ -334,8 +335,15 @@ const syncFormFromProfile = data => {
 }
 
 const resetForm = () => {
-  syncFormFromProfile(profile.value)
+  form.value = {
+    email: profile.value?.email || '',
+    line_number: profile.value?.line_number || '',
+    tte_link: '',
+  }
+  tteFile.value = null
+  tteInputMode.value = 'url'
   refForm.value?.resetValidation()
+  toast.info('Input link/berkas TTE dikosongkan. Klik "Simpan Profil & TTE" untuk menghapus dari akun.')
 }
 
 const handleSubmit = async () => {
