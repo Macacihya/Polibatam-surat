@@ -41,8 +41,8 @@
         </VChip>
 
         <div class="text-caption mt-2 text-medium-emphasis">
-          <template v-if="step.state === 'DONE' || step.state === 'REJECTED'">
-            {{ step.state === 'DONE' ? 'Disetujui' : 'Ditolak' }} oleh {{ capitalize(step.acted_by?.nama) }}
+          <template v-if="step.state === 'DONE' || step.state === 'REJECTED' || step.state === 'REVISION'">
+            {{ step.state === 'DONE' ? 'Disetujui' : step.state === 'REVISION' ? 'Diminta revisi' : 'Ditolak' }} oleh {{ capitalize(step.acted_by?.nama) }}
             <br>
             {{ formatCalendar(step.acted_at) }}
           </template>
@@ -55,8 +55,8 @@
         </div>
 
         <div
-          v-if="step.state === 'REJECTED' && step.remarks"
-          class="text-caption text-error mt-1"
+          v-if="(step.state === 'REJECTED' || step.state === 'REVISION') && step.remarks"
+          :class="step.state === 'REVISION' ? 'text-caption text-warning mt-1' : 'text-caption text-error mt-1'"
         >
           Catatan: {{ step.remarks }}
         </div>
@@ -77,6 +77,7 @@ defineProps({
 const STATE_META = {
   DONE: { color: 'success', icon: 'tabler-check', label: 'Selesai' },
   CURRENT: { color: 'warning', icon: 'tabler-clock', label: 'Sedang diproses' },
+  REVISION: { color: 'warning', icon: 'tabler-edit', label: 'Perlu Revisi' },
   PENDING: { color: 'secondary', icon: 'tabler-circle-dashed', label: 'Menunggu giliran' },
   REJECTED: { color: 'error', icon: 'tabler-x', label: 'Ditolak' },
 }

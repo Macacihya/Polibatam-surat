@@ -14,6 +14,8 @@ const user = {
       form: false,
       delete: false,
       update_role: false,
+      profile: false,
+      update_profile: false,
     },
     table_options: {
       search: "",
@@ -24,6 +26,7 @@ const user = {
     },
     reports: [],
     report: {},
+    profile: null,
   },
   mutations: {
     SET_IS_LOADING(state, payload) {
@@ -37,6 +40,9 @@ const user = {
     },
     SET_REPORT(state, payload) {
       state.report = payload
+    },
+    SET_PROFILE(state, payload) {
+      state.profile = payload
     },
   },
   actions: {
@@ -222,6 +228,85 @@ const user = {
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "update_role",
+          value: false,
+        })
+      }
+    },
+    GetProfile: async context => {
+      context.commit("SET_IS_LOADING", {
+        key: "profile",
+        value: true,
+      })
+
+      try {
+        const result = await axiosInstance({
+          url: `/user/profile`,
+          method: "GET",
+        })
+
+        const data = result.data?.data || null
+        context.commit("SET_PROFILE", data)
+
+        if (data) {
+          localStorage.setItem("App-User", JSON.stringify(data))
+          context.commit("app/SET_USER", data, { root: true })
+        }
+
+        return data
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal memuat profil pengguna."))
+
+        return null
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "profile",
+          value: false,
+        })
+      }
+    },
+    UpdateProfile: async (context, payload = {}) => {
+      context.commit("SET_IS_LOADING", {
+        key: "update_profile",
+        value: true,
+      })
+
+      try {
+        let result
+        if (payload.tte_file instanceof File) {
+          const formData = new FormData()
+          formData.append("tte_file", payload.tte_file)
+          if (payload.email !== undefined) formData.append("email", payload.email || "")
+          if (payload.line_number !== undefined) formData.append("line_number", payload.line_number || "")
+
+          result = await axiosInstance({
+            url: `/user/profile`,
+            method: "PUT",
+            data: formData,
+            headers: { "Content-Type": "multipart/form-data" },
+          })
+        } else {
+          result = await axiosInstance({
+            url: `/user/profile`,
+            method: "PUT",
+            data: {
+              tte_link: payload.tte_link ?? "",
+              email: payload.email,
+              line_number: payload.line_number,
+            },
+          })
+        }
+
+        toast.success(result.data?.message || "Profil dan link TTE berhasil diperbarui.")
+        await context.dispatch("GetProfile")
+
+        return true
+      } catch (error) {
+        toast.error(getErrMsg(error, "Gagal memperbarui profil dan link TTE."))
+
+        return false
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "update_profile",
           value: false,
         })
       }

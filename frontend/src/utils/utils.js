@@ -76,6 +76,22 @@ export const isStaffTU = () => getUserRole() === USER_ROLE.STAFF_TU
 
 export const isPimpinan = () => getUserRole() === USER_ROLE.PIMPINAN
 
+export const getBackendOrigin = () => {
+  const base = import.meta.env.VITE_API_BASE_URL || ''
+
+  return base.replace(/\/api\/v1\/?$/, '')
+}
+
+export const resolveRepositoryUrl = raw => {
+  if (!raw) return ''
+  const str = String(raw).trim()
+  if (!str) return ''
+  if (/^https?:\/\//i.test(str)) return str
+  const clean = str.replace(/^\/?(repository\/|public\/)?/, '')
+
+  return `${getBackendOrigin()}/repository/${clean}`
+}
+
 export const formatCalendar = date => {
   return date ? moment(date).calendar() : '-'
 }

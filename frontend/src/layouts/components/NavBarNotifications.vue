@@ -6,7 +6,8 @@ import { useRouter } from 'vue-router'
 const store = useStore()
 const router = useRouter()
 
-const notifications = computed(() => store.state.notification?.notifications || [])
+// Sembunyikan notifikasi yang sudah dibaca (!n.isSeen) dari dropdown tanpa menghapus di DB (FR-24)
+const notifications = computed(() => (store.state.notification?.notifications || []).filter(n => !n.isSeen))
 
 let pollTimer = null
 
@@ -36,7 +37,7 @@ const removeNotification = notificationId => {
 
 const markRead = notificationIds => {
   if (Array.isArray(notificationIds)) {
-    if (notificationIds.length > 1 && notificationIds.length === notifications.value.length) {
+    if (notificationIds.length > 0 && notificationIds.length === notifications.value.length) {
       store.dispatch('notification/MarkAllRead')
     } else {
       notificationIds.forEach(id => {

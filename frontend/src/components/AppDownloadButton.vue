@@ -1,7 +1,29 @@
 <template>
   <a
-    v-if="props.modelValue"
-    :href="props.modelValue"
+    v-if="props.documentId"
+    href="#"
+    class="d-flex flex-nowrap items-center"
+    @click.prevent="handleOfficialDownload"
+  >
+    <VAvatar
+      size="30"
+      variant="tonal"
+      color="primary"
+      class="me-2"
+    >
+      <VIcon
+        icon="tabler-file-type-pdf"
+        size="18"
+      />
+    </VAvatar>
+    <span class="text-body-1 font-weight-medium">
+      {{ props.label }}
+    </span>
+  </a>
+
+  <a
+    v-else-if="resolvedUrl"
+    :href="resolvedUrl"
     target="_blank"
     rel="noopener noreferrer"
     class="d-flex flex-nowrap items-center"
@@ -17,7 +39,7 @@
       />
     </VAvatar>
     <span class="text-body-1 font-weight-medium">
-      Download
+      {{ props.label }}
     </span>
   </a>
 
@@ -27,7 +49,27 @@
 </template>
 
 <script setup>
+import { resolveRepositoryUrl } from '@/utils/utils'
+
 const props = defineProps({
   modelValue: String,
+  documentId: {
+    type: String,
+    default: '',
+  },
+  label: {
+    type: String,
+    default: 'Download',
+  },
 })
+
+const store = useVuex()
+const resolvedUrl = computed(() => resolveRepositoryUrl(props.modelValue))
+
+const handleOfficialDownload = () => {
+  if (!props.documentId) return
+  store.dispatch('document/DownloadOfficialPdf', {
+    id: props.documentId,
+  })
+}
 </script>
