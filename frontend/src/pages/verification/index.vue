@@ -174,18 +174,10 @@
 
           <template #item.actions="{ item }">
             <div class="d-flex justify-end align-center gap-2">
-              <IconBtn
+              <DetailStageHoverBtn
+                :item="item"
                 :to="`/submission/${item.id}`"
-                aria-label="Lihat detail"
-              >
-                <VIcon icon="tabler-eye" />
-                <VTooltip
-                  activator="parent"
-                  location="top"
-                >
-                  Lihat Detail &amp; Pratinjau Word
-                </VTooltip>
-              </IconBtn>
+              />
 
               <VBtn
                 size="small"
@@ -257,10 +249,11 @@ const store = useVuex()
 const router = useRouter()
 const route = useRoute()
 
-const myStages = getVerifierStages()
+const currentUser = computed(() => store.state.app.user || getCurrentUser())
+const myStages = computed(() => getVerifierStages(currentUser.value))
 const initialStage = Number(route.query.stage)
 
-const activeStage = ref(myStages.includes(initialStage) ? initialStage : (myStages[0] || 1))
+const activeStage = ref(myStages.value.includes(initialStage) ? initialStage : (myStages.value[0] || 1))
 
 const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
@@ -334,9 +327,18 @@ onBeforeMount(() => {
   table_options.value = { search: '', page: 1 }
 })
 
+watch(() => store.state.app.user, user => {
+  if (!user) return
+  if (!isVerifier(user)) return router.replace('/403')
+  if (myStages.value.length > 0 && !myStages.value.includes(activeStage.value)) {
+    activeStage.value = myStages.value[0]
+    refetch(activeStage.value)
+  }
+})
+
 onMounted(() => {
   // Menu ini hanya untuk akun yang terdaftar sebagai verifikator / pimpinan / admin
-  if (!isVerifier()) return router.replace('/403')
+  if (!isVerifier(currentUser.value)) return router.replace('/403')
   store.dispatch('verification/GetStages')
 })
 </script>

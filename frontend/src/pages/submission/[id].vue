@@ -734,6 +734,10 @@ const canVerify = computed(() => {
   // Admin always has bypass authorization
   if (isAdmin()) return true
 
+  // Pemohon tidak bisa memverifikasi pengajuan miliknya sendiri
+  const currentUser = getCurrentUser()
+  if (currentUser?.id && submission.value.creator_id === currentUser.id) return false
+
   // Check if current user is assigned to submission's current_stage
   const myStages = getVerifierStages()
   const stage = submission.value.current_stage || 1

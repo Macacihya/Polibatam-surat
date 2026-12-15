@@ -37,6 +37,7 @@ declare module 'vue' {
     CustomRadios: typeof import('./src/@core/components/app-form-elements/CustomRadios.vue')['default']
     CustomRadiosWithIcon: typeof import('./src/@core/components/app-form-elements/CustomRadiosWithIcon.vue')['default']
     CustomRadiosWithImage: typeof import('./src/@core/components/app-form-elements/CustomRadiosWithImage.vue')['default']
+    DetailStageHoverBtn: typeof import('./src/components/molecules/DetailStageHoverBtn.vue')['default']
     DialogCloseBtn: typeof import('./src/@core/components/DialogCloseBtn.vue')['default']
     DocumentDataTable: typeof import('./src/components/molecules/DocumentDataTable.vue')['default']
     DocumentDetailModal: typeof import('./src/components/organisms/document/document-detail-modal.vue')['default']

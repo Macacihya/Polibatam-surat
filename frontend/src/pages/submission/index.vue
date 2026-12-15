@@ -139,9 +139,10 @@
 
           <template #item.actions="{ item }">
             <div class="d-flex justify-end align-center">
-              <IconBtn :to="`/submission/${item.id}`">
-                <VIcon icon="tabler-eye" />
-              </IconBtn>
+              <DetailStageHoverBtn
+                :item="item"
+                :to="`/submission/${item.id}`"
+              />
               
               <MoreBtn
                 :menu-list="computedMoreList(item)"
@@ -319,7 +320,7 @@ const computedMoreList = computed(() => {
       title: 'Proses Verifikasi',
       prependIcon: 'tabler-file-check',
       to: '/verification',
-      hidden: item.status !== 'POSTED' || !isVerifier(),
+      hidden: item.status !== 'POSTED' || !isVerifier() || (!isAdmin() && item.creator_id && item.creator_id === getCurrentUser()?.id),
     },
     {
       title: 'Terbitkan Dokumen',
