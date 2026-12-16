@@ -259,7 +259,7 @@
 </template>
 
 <script setup>
-import { getRoleMeta } from '@/utils/utils'
+import { getRoleMeta, resolveRepositoryUrl } from '@/utils/utils'
 import { toast } from 'vue-sonner'
 
 const store = useVuex()
@@ -286,20 +286,7 @@ const fullName = computed(() => {
 
 const roleMeta = computed(() => getRoleMeta(profile.value))
 
-const backendOrigin = computed(() => {
-  const base = import.meta.env.VITE_API_BASE_URL || ''
-
-  return base.replace(/\/api\/v1\/?$/, '')
-})
-
-const resolvedTteUrl = computed(() => {
-  const raw = profile.value?.tte_link
-  if (!raw) return ''
-  if (/^https?:\/\//i.test(raw)) return raw
-  const clean = String(raw).replace(/^\/?(repository\/)?/, '')
-
-  return `${backendOrigin.value}/repository/${clean}`
-})
+const resolvedTteUrl = computed(() => resolveRepositoryUrl(profile.value?.tte_link))
 
 const isTteImage = computed(() => {
   const raw = profile.value?.tte_link || ''

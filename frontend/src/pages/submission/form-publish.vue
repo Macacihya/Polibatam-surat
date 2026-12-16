@@ -354,7 +354,7 @@ const signerInfo = computed(() => {
   verifications.sort((a, b) => Number(b.stage || 0) - Number(a.stage || 0))
   const approvedVerifier = verifications.find(v => v.status === 'APPROVED' && v.verifier)?.verifier
 
-  return approvedVerifier || getCurrentUser()
+  return approvedVerifier || data?.creator || getCurrentUser()
 })
 
 const signerFullName = computed(() => {
