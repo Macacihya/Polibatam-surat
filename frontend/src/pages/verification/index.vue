@@ -33,7 +33,7 @@
               icon="tabler-info-circle"
               size="16"
             />
-            <span>Arahkan kursor pada judul surat (atau ketuk ikon info) untuk melihat ringkasan progres Tahap 1–3.</span>
+            <span>Arahkan kursor pada ikon detail (mata) di kolom Aksi untuk melihat ringkasan progres Tahap 1–3.</span>
           </div>
           <div style="inline-size: 20rem; max-inline-size: 100%;">
             <AppTextField
@@ -58,113 +58,16 @@
           :loading="loading"
           :search="table_options.search"
           class="text-nowrap"
-          @update:options="refetch"
+          @update:options="() => refetch()"
         >
           <template #item.title="{ item }">
-            <div
-              class="d-flex align-center gap-2"
-              style="min-width: 24rem;"
-            >
-              <!-- Transparansi Progres Tahap 1-3 (Hover di judul & tap ikon info untuk layar sentuh) -->
-              <VMenu
-                open-on-hover
-                :close-on-content-click="false"
-                location="bottom start"
-                max-width="460"
+            <div style="min-width: 24rem; text-wrap: pretty;">
+              <RouterLink
+                :to="`/submission/${item.id}`"
+                class="font-weight-medium"
               >
-                <template #activator="{ props: menuProps }">
-                  <div
-                    v-bind="menuProps"
-                    class="d-flex align-center gap-2 flex-grow-1"
-                    style="text-wrap: pretty;"
-                  >
-                    <RouterLink
-                      :to="`/submission/${item.id}`"
-                      class="font-weight-medium"
-                    >
-                      {{ item.title }}
-                    </RouterLink>
-                    <IconBtn
-                      size="x-small"
-                      color="info"
-                      variant="text"
-                      aria-label="Ringkasan progres verifikasi"
-                      @click.stop
-                    >
-                      <VIcon
-                        icon="tabler-info-circle"
-                        size="16"
-                      />
-                    </IconBtn>
-                  </div>
-                </template>
-
-                <VCard
-                  elevation="8"
-                  class="pa-4"
-                >
-                  <div class="text-subtitle-2 font-weight-bold mb-1 text-wrap">
-                    {{ item.title }}
-                  </div>
-                  <div class="d-flex flex-wrap gap-2 text-caption text-medium-emphasis mb-3">
-                    <span>Jenis: <strong>{{ item.type || '-' }}</strong></span>
-                    <span>•</span>
-                    <span>Lampiran: <strong>{{ item.attachments_count ?? 0 }}</strong></span>
-                  </div>
-                  <div
-                    v-if="item.units?.length"
-                    class="text-caption text-medium-emphasis mb-3 text-wrap"
-                  >
-                    Unit Terkait: <strong>{{ item.units.join(', ') }}</strong>
-                  </div>
-
-                  <VDivider class="mb-3" />
-
-                  <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-2">
-                    Progres Verifikasi Berantai
-                  </div>
-
-                  <div class="d-flex flex-column gap-2">
-                    <div
-                      v-for="v in (item.verifications || [])"
-                      :key="v.stage"
-                      class="pa-2 rounded border bg-var-theme-background"
-                    >
-                      <div class="d-flex align-center justify-space-between gap-2 mb-1">
-                        <span class="text-caption font-weight-bold">
-                          Tahap {{ v.stage }}: {{ v.stage_name || getStageName(v.stage) }}
-                        </span>
-                        <VChip
-                          size="x-small"
-                          :color="getStepMeta(v, item.current_stage).color"
-                          variant="tonal"
-                        >
-                          {{ getStepMeta(v, item.current_stage).label }}
-                        </VChip>
-                      </div>
-
-                      <div class="text-caption text-medium-emphasis text-wrap">
-                        <template v-if="v.status !== 'PENDING' && v.acted_by">
-                          Oleh: <strong>{{ v.acted_by.nama }}</strong>
-                          <span v-if="v.acted_at"> · {{ formatCalendar(v.acted_at) }}</span>
-                        </template>
-                        <template v-else>
-                          Verifikator:
-                          {{ (v.candidate_verifiers || []).map(c => c.nama).join(', ') || v.verifier?.nama || 'Belum ditentukan' }}
-                        </template>
-                      </div>
-
-                      <div
-                        v-if="v.remarks"
-                        class="text-caption mt-1 text-wrap"
-                        :class="v.status === 'REJECTED' ? 'text-error' : v.status === 'REVISION' ? 'text-warning' : 'text-medium-emphasis'"
-                      >
-                        Catatan: {{ v.remarks }}
-                      </div>
-                    </div>
-                  </div>
-                </VCard>
-              </VMenu>
+                {{ item.title }}
+              </RouterLink>
             </div>
           </template>
 
@@ -174,57 +77,79 @@
 
           <template #item.actions="{ item }">
             <div class="d-flex justify-end align-center gap-2">
-              <IconBtn
+              <DetailStageHoverBtn
+                :item="item"
                 :to="`/submission/${item.id}`"
-                aria-label="Lihat detail"
-              >
-                <VIcon icon="tabler-eye" />
-                <VTooltip
-                  activator="parent"
-                  location="top"
+              />
+
+              <template v-if="item.needs_replacement">
+                <VBtn
+                  v-if="isAdmin(currentUser)"
+                  size="small"
+                  color="warning"
+                  variant="flat"
+                  prepend-icon="tabler-user-plus"
+                  @click="openReplaceDialog(item)"
                 >
-                  Lihat Detail &amp; Pratinjau Word
-                </VTooltip>
-              </IconBtn>
+                  Tunjuk Pengganti
+                </VBtn>
+                <VChip
+                  v-else
+                  size="x-small"
+                  color="warning"
+                  variant="tonal"
+                >
+                  Menunggu Pengganti
+                </VChip>
+              </template>
+              <template v-else-if="canActOnItem(item)">
+                <VBtn
+                  size="small"
+                  color="success"
+                  variant="tonal"
+                  @click="openDecision(item, 'approve')"
+                >
+                  <VIcon
+                    start
+                    icon="tabler-check"
+                  />
+                  Setujui
+                </VBtn>
 
-              <VBtn
-                size="small"
-                color="success"
-                variant="tonal"
-                @click="openDecision(item, 'approve')"
-              >
-                <VIcon
-                  start
-                  icon="tabler-check"
-                />
-                Setujui
-              </VBtn>
+                <VBtn
+                  size="small"
+                  color="warning"
+                  variant="tonal"
+                  @click="openDecision(item, 'revision')"
+                >
+                  <VIcon
+                    start
+                    icon="tabler-edit"
+                  />
+                  Revisi
+                </VBtn>
 
-              <VBtn
-                size="small"
-                color="warning"
+                <VBtn
+                  size="small"
+                  color="error"
+                  variant="tonal"
+                  @click="openDecision(item, 'reject')"
+                >
+                  <VIcon
+                    start
+                    icon="tabler-x"
+                  />
+                  Tolak
+                </VBtn>
+              </template>
+              <VChip
+                v-else
+                size="x-small"
+                color="secondary"
                 variant="tonal"
-                @click="openDecision(item, 'revision')"
               >
-                <VIcon
-                  start
-                  icon="tabler-edit"
-                />
-                Revisi
-              </VBtn>
-
-              <VBtn
-                size="small"
-                color="error"
-                variant="tonal"
-                @click="openDecision(item, 'reject')"
-              >
-                <VIcon
-                  start
-                  icon="tabler-x"
-                />
-                Tolak
-              </VBtn>
+                Pengajuan Anda (Dialihkan)
+              </VChip>
             </div>
           </template>
 
@@ -247,24 +172,40 @@
       :mode="decisionMode"
       :submission="decisionTarget"
     />
+
+    <ReplaceVerifierDialog
+      v-model:isDialogVisible="isReplaceDialogVisible"
+      :submission="replaceTarget"
+      :default-stage="activeStage"
+      @replaced="() => refetch(activeStage)"
+    />
   </div>
 </template>
 
 <script setup>
 import VerificationDecisionDialog from '@/views/verification/verification-decision-dialog.vue'
+import ReplaceVerifierDialog from '@/views/verification/replace-verifier-dialog.vue'
 
 const store = useVuex()
 const router = useRouter()
 const route = useRoute()
 
-const myStages = getVerifierStages()
+const currentUser = computed(() => store.state.app.user || getCurrentUser())
+const myStages = computed(() => getVerifierStages(currentUser.value))
 const initialStage = Number(route.query.stage)
 
-const activeStage = ref(myStages.includes(initialStage) ? initialStage : (myStages[0] || 1))
+const activeStage = ref(myStages.value.includes(initialStage) ? initialStage : (myStages.value[0] || 1))
 
 const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
 const decisionTarget = ref(null)
+const isReplaceDialogVisible = ref(false)
+const replaceTarget = ref(null)
+
+const openReplaceDialog = item => {
+  replaceTarget.value = item
+  isReplaceDialogVisible.value = true
+}
 
 const stagesFromStore = computed(() => store.state.verification.stages || [])
 
@@ -280,21 +221,13 @@ const activeStageLabel = computed(() => {
   return `Tahap ${activeStage.value}: ${getStageName(activeStage.value)}`
 })
 
-const getStepMeta = (verificationItem, currentStage) => {
-  switch (verificationItem?.status) {
-    case 'APPROVED':
-      return { color: 'success', label: 'Disetujui' }
-    case 'REVISION':
-      return { color: 'warning', label: 'Perlu Revisi' }
-    case 'REJECTED':
-      return { color: 'error', label: 'Ditolak' }
-    default:
-      if (Number(verificationItem?.stage) === Number(currentStage)) {
-        return { color: 'warning', label: 'Sedang Diproses' }
-      }
+const canActOnItem = item => {
+  const me = currentUser.value
+  if (!me || !item) return false
+  if (item.needs_replacement) return false
+  if (item.creator?.id === me.id || item.creator?.nip === me.nip) return false
 
-      return { color: 'secondary', label: 'Menunggu Giliran' }
-  }
+  return true
 }
 
 const headers = [
@@ -315,12 +248,19 @@ const table_options = computed({
   set: value => store.commit('verification/SET_APPROVALS_OPTIONS', value),
 })
 
-const refetch = () => store.dispatch('verification/GetApprovals', { stage: activeStage.value })
+const refetch = stageOverride => {
+  const targetStage = (typeof stageOverride === 'number' || typeof stageOverride === 'string')
+    ? Number(stageOverride)
+    : activeStage.value
+
+  return store.dispatch('verification/GetApprovals', { stage: targetStage })
+}
 
 const onChangeStage = stage => {
+  activeStage.value = stage
   router.push({ query: { stage } })
   table_options.value = { page: 1 }
-  refetch()
+  refetch(stage)
 }
 
 const openDecision = (item, mode) => {
@@ -329,11 +269,22 @@ const openDecision = (item, mode) => {
   isDecisionVisible.value = true
 }
 
+onBeforeMount(() => {
+  table_options.value = { search: '', page: 1 }
+})
+
+watch(() => store.state.app.user, user => {
+  if (!user) return
+  if (!isVerifier(user)) return router.replace('/403')
+  if (myStages.value.length > 0 && !myStages.value.includes(activeStage.value)) {
+    activeStage.value = myStages.value[0]
+    refetch(activeStage.value)
+  }
+})
+
 onMounted(() => {
   // Menu ini hanya untuk akun yang terdaftar sebagai verifikator / pimpinan / admin
-  if (!isVerifier()) return router.replace('/403')
+  if (!isVerifier(currentUser.value)) return router.replace('/403')
   store.dispatch('verification/GetStages')
-  table_options.value = { search: '', page: 1 }
-  refetch()
 })
 </script>

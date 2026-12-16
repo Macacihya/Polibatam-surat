@@ -15,7 +15,6 @@
               placeholder="Search ..."
               append-inner-icon="tabler-search"
               clearable
-              @update:model-value="onSearch"
             />
           </div>
           <div
@@ -59,7 +58,6 @@
           :headers="headers"
           :items="reports"
           :loading="loading"
-          :search="table_options.search"
           @update:options="refetch"
         >
           <template #[`item.nama`]="{ item }">
@@ -293,11 +291,6 @@ const onGenerate = () => {
   store.dispatch('user/Generate')
 }
 
-const onSearch = () => {
-  table_options.value = { page: 1 }
-  refetch()
-}
-
 const loading = computed(() => store.state.user.loading.reports)
 const is_generate = computed(() => store.state.user.loading.generate)
 const is_updating_role = computed(() => store.state.user.loading.update_role)
@@ -311,5 +304,8 @@ const table_options = computed({
 
 const refetch = () => store.dispatch('user/GetReports')
 
-onMounted(() => refetch())
+watchDebounced(() => table_options.value.search, () => {
+  table_options.value = { page: 1 }
+  refetch()
+}, { debounce: 350 })
 </script>

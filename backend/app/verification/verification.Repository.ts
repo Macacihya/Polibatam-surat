@@ -260,8 +260,6 @@ class VerificationRepository {
         sc?.verifiers?.some((v: any) => v.id === user.id || v.nip === user.nip)
       );
 
-      if (isGlobalStageVerifier) return base;
-
       const stageAccessOR: any[] = [
         {
           verifications: {
@@ -277,12 +275,28 @@ class VerificationRepository {
       if (targetStage === 1 && ledUnitNames.length > 0) {
         stageAccessOR.push({
           creator: { unit: { in: ledUnitNames } },
+          verifications: {
+            some: {
+              stage: 1,
+              status: "PENDING",
+            },
+          },
         });
       }
 
       return {
         ...base,
-        AND: [{ OR: stageAccessOR }],
+        AND: [
+          {
+            verifications: {
+              some: {
+                stage: targetStage,
+                status: "PENDING",
+              },
+            },
+          },
+          ...(isGlobalStageVerifier ? [] : [{ OR: stageAccessOR }]),
+        ],
       };
     };
 
@@ -330,21 +344,40 @@ class VerificationRepository {
         const st = idx + 1;
         const v = r.verifications.find((x) => x.stage === st);
         const cfg = stageConfigMap.get(st);
-        const candidates = cfg?.verifiers || [];
-        const verifiersList =
-          v?.status === "PENDING" && candidates.length > 0
+        const needsReplacement = v?.status === "NEEDS_REPLACEMENT";
+        const candidates = needsReplacement
+          ? []
+          : (cfg?.verifiers || []).filter(
+              (u: any) => !r.creator_id || u.id !== r.creator_id
+            );
+        const assignedVerifier =
+          !needsReplacement &&
+          v?.verifier &&
+          (!r.creator_id || v.verifier.id !== r.creator_id)
+            ? v.verifier
+            : null;
+        const verifiersList = needsReplacement
+          ? []
+          : v?.status === "PENDING"
+          ? assignedVerifier && candidates.length === 0
+            ? [assignedVerifier]
+            : candidates.length > 0
             ? candidates
-            : v?.verifier
-            ? [v.verifier]
-            : candidates;
+            : assignedVerifier
+            ? [assignedVerifier]
+            : []
+          : assignedVerifier
+          ? [assignedVerifier]
+          : candidates;
 
         return {
           stage: st,
           stage_name: v?.stage_name || cfg?.name || `Tahap ${st}`,
           status: v?.status || "PENDING",
-          verifier: v?.verifier || null,
-          acted_by: v && v.status !== "PENDING" ? v.verifier : null,
-          acted_at: v && v.status !== "PENDING" ? v.acted_at || v.updated_at : null,
+          needs_replacement: needsReplacement,
+          verifier: needsReplacement ? null : v?.verifier || null,
+          acted_by: v && !["PENDING", "NEEDS_REPLACEMENT"].includes(v.status) ? v.verifier : null,
+          acted_at: v && !["PENDING", "NEEDS_REPLACEMENT"].includes(v.status) ? v.acted_at || v.updated_at : null,
           remarks: v?.remarks || null,
           candidate_verifiers: verifiersList.map((u: any) => ({
             id: u.id,
@@ -355,12 +388,15 @@ class VerificationRepository {
         };
       });
 
+      const currentStep = stageDetails.find((s) => s.stage === r.current_stage);
+
       return {
         id: r.id,
         title: r.title,
         type: r.type,
         status: r.status,
         current_stage: r.current_stage,
+        needs_replacement: Boolean(currentStep?.needs_replacement),
         total_stages: totalStages,
         pickup_plan: r.pickup_plan,
         units: r.units.map((u) => u.unit_name),
@@ -391,6 +427,7 @@ class VerificationRepository {
   buildTrackingSteps(
     submission: {
       status: string;
+      creator_id?: string | null;
       current_stage?: number | null;
       total_stages?: number | null;
       verifications?: any[];
@@ -425,6 +462,8 @@ class VerificationRepository {
         state = "REVISION";
       } else if (v?.status === "REJECTED") {
         state = "REJECTED";
+      } else if (v?.status === "NEEDS_REPLACEMENT") {
+        state = "NEEDS_REPLACEMENT";
       } else if (
         submission.status === SubmissionStatus.REVISION &&
         currentStage === sc.stage
@@ -453,19 +492,33 @@ class VerificationRepository {
       }
 
       const acted = state === "DONE" || state === "REVISION" || state === "REJECTED";
+      const nonCreatorCandidates = (sc.verifiers || []).filter(
+        (u: any) => !submission.creator_id || u.id !== submission.creator_id
+      );
+      const validAssignedVerifier =
+        v?.status !== "NEEDS_REPLACEMENT" &&
+        v?.verifier &&
+        (!submission.creator_id || v.verifier.id !== submission.creator_id)
+          ? v.verifier
+          : null;
       const candidateVerifiers =
-        sc.is_by_unit && v?.verifier
-          ? [v.verifier]
-          : sc.verifiers && sc.verifiers.length > 0
-          ? sc.verifiers
-          : v?.verifier
-          ? [v.verifier]
+        state === "NEEDS_REPLACEMENT"
+          ? []
+          : validAssignedVerifier && nonCreatorCandidates.length === 0
+          ? [validAssignedVerifier]
+          : sc.is_by_unit && validAssignedVerifier
+          ? [validAssignedVerifier]
+          : nonCreatorCandidates.length > 0
+          ? nonCreatorCandidates
+          : validAssignedVerifier
+          ? [validAssignedVerifier]
           : [];
 
       return {
         stage: sc.stage,
         name: v?.stage_name || sc.name,
         state,
+        needs_replacement: state === "NEEDS_REPLACEMENT",
         verifiers: acted && v?.verifier ? [v.verifier] : candidateVerifiers,
         acted_by: acted ? v?.verifier : null,
         acted_at: acted ? v?.acted_at || v?.updated_at : null,

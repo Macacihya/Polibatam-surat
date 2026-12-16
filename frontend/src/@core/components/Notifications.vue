@@ -6,6 +6,14 @@ const props = defineProps({
     type: Array,
     required: true,
   },
+  unreadCount: {
+    type: Number,
+    default: null,
+  },
+  viewAllLabel: {
+    type: String,
+    default: 'View All Notifications',
+  },
   badgeProps: {
     type: null,
     required: false,
@@ -23,6 +31,7 @@ const emit = defineEmits([
   'unread',
   'remove',
   'click:notification',
+  'click:view-all',
 ])
 
 const isAllMarkRead = computed(() => props.notifications.some(item => item.isSeen === false))
@@ -36,6 +45,10 @@ const markAllReadOrUnread = () => {
 }
 
 const totalUnseenNotifications = computed(() => {
+  if (props.unreadCount !== null && props.unreadCount !== undefined) {
+    return props.unreadCount
+  }
+
   return props.notifications.filter(item => item.isSeen === false).length
 })
 </script>
@@ -44,7 +57,7 @@ const totalUnseenNotifications = computed(() => {
   <IconBtn id="notification-btn">
     <VBadge
       v-bind="props.badgeProps"
-      :model-value="props.notifications.some(n => !n.isSeen)"
+      :model-value="totalUnseenNotifications > 0"
       color="error"
       :content="totalUnseenNotifications"
       class="notification-badge"
@@ -142,7 +155,7 @@ const totalUnseenNotifications = computed(() => {
                       <IconBtn
                         size="small"
                         class="visible-in-hover"
-                        @click="$emit('remove', notification.id)"
+                        @click.stop="$emit('remove', notification.id)"
                       >
                         <VIcon
                           size="20"
@@ -169,11 +182,14 @@ const totalUnseenNotifications = computed(() => {
 
         <!-- 👉 Footer -->
         <VCardActions
-          v-show="props.notifications.length"
+          v-show="props.notifications.length || props.unreadCount !== null"
           class="notification-footer"
         >
-          <VBtn block>
-            View All Notifications
+          <VBtn
+            block
+            @click="$emit('click:view-all')"
+          >
+            {{ props.viewAllLabel }}
           </VBtn>
         </VCardActions>
       </VCard>

@@ -260,6 +260,7 @@
 
 <script setup>
 import { getRoleMeta } from '@/utils/utils'
+import { toast } from 'vue-sonner'
 
 const store = useVuex()
 const refForm = ref(null)
@@ -334,8 +335,15 @@ const syncFormFromProfile = data => {
 }
 
 const resetForm = () => {
-  syncFormFromProfile(profile.value)
+  form.value = {
+    email: profile.value?.email || '',
+    line_number: profile.value?.line_number || '',
+    tte_link: '',
+  }
+  tteFile.value = null
+  tteInputMode.value = 'url'
   refForm.value?.resetValidation()
+  toast.info('Input link/berkas TTE dikosongkan. Klik "Simpan Profil & TTE" untuk menghapus dari akun.')
 }
 
 const handleSubmit = async () => {
@@ -352,11 +360,23 @@ const handleSubmit = async () => {
       tte_file: file,
     })
   } else {
-    success = await store.dispatch('user/UpdateProfile', {
+    const trimmedTte = form.value.tte_link?.trim() || ''
+    const serverTte = String(profile.value?.tte_link || '').trim()
+    const isUnchangedRepositoryPreview = Boolean(
+      serverTte &&
+      trimmedTte === serverTte &&
+      /\/repository\//i.test(trimmedTte),
+    )
+
+    const updatePayload = {
       email: form.value.email?.trim() || '',
       line_number: form.value.line_number?.trim() || '',
-      tte_link: form.value.tte_link?.trim() || '',
-    })
+    }
+    if (!isUnchangedRepositoryPreview) {
+      updatePayload.tte_link = trimmedTte
+    }
+
+    success = await store.dispatch('user/UpdateProfile', updatePayload)
   }
 
   if (success) {

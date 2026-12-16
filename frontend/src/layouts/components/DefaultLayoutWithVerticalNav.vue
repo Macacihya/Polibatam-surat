@@ -11,7 +11,8 @@ import NavBarI18n from '@core/components/I18n.vue'
 // @layouts plugin
 import { VerticalNavLayout } from '@layouts'
 
-const navItems = computed(() => getNavItems())
+const store = useVuex()
+const navItems = computed(() => getNavItems(store.state.app.user))
 
 // SECTION: Loading Indicator
 const isFallbackStateActive = ref(false)

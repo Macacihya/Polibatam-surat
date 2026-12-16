@@ -1,8 +1,9 @@
-import { isAdmin, isVerifier } from '@/utils/utils'
+import { USER_ROLE, hasRoleForUser, isAdmin, isVerifier } from '@/utils/utils'
 
-export const getNavItems = () => {
-  const admin = isAdmin()
-  const verifier = isVerifier()
+export const getNavItems = (user = null) => {
+  const admin = isAdmin(user)
+  const verifier = isVerifier(user)
+  const canViewNumbering = hasRoleForUser(user, USER_ROLE.ADMIN, USER_ROLE.STAFF_TU)
 
   return [
     { title: 'Home', icon: { icon: 'tabler-smart-home' }, to: { name: 'root' } },
@@ -25,26 +26,28 @@ export const getNavItems = () => {
     }] : []),
 
     {
-      title: 'Profil & Link TTE',
-      icon: { icon: 'tabler-user-circle' },
-      to: { name: 'profile' },
-    },
-
-    {
       title: 'Setup',
       icon: { icon: 'tabler-settings' },
       to: { name: '' },
       children: [
         { title: 'Tag Groups', to: 'setup-group' },
         { title: 'Unit', to: 'setup-unit' },
-        { title: 'Users', to: 'setup-user' },
+        { title: 'Pegawai', to: 'setup-user' },
+        ...(canViewNumbering ? [
+          { title: 'Pola Penomoran', to: 'setup-numbering' },
+        ] : []),
         ...(admin ? [
           { title: 'Alur Verifikasi', to: 'setup-verification' },
           { title: 'Template Surat', to: 'setup-template' },
-          { title: 'Pola Penomoran', to: 'setup-numbering' },
           { title: 'Backup & Restore', to: 'setup-backup' },
         ] : []),
       ],
+    },
+    { title: 'UU RI', icon: { icon: 'tabler-book' }, to: { name: 'regulation' } },
+    {
+      title: 'Profil & Link TTE',
+      icon: { icon: 'tabler-user-circle' },
+      to: { name: 'profile' },
     },
   ]
 }

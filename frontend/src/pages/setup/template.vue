@@ -450,6 +450,7 @@
                         label="Kunci / Key (Variabel)*"
                         placeholder="contoh: nama_kegiatan"
                         density="compact"
+                        :rules="[requiredValidator]"
                       />
                     </VCol>
                     <VCol
@@ -461,6 +462,7 @@
                         label="Label Tampilan*"
                         placeholder="contoh: Nama Kegiatan"
                         density="compact"
+                        :rules="[requiredValidator]"
                       />
                     </VCol>
                     <VCol
@@ -550,7 +552,7 @@
               </template>
 
               <VListItemTitle class="font-weight-medium">
-                {{ field.label }} <code class="text-caption text-primary">({ { field.key } })</code>
+                {{ field.label }} <code class="text-caption text-primary">({{ field.key }})</code>
               </VListItemTitle>
               <VListItemSubtitle>
                 Tipe: <strong>{{ field.type }}</strong> · {{ field.placeholder || 'Tanpa placeholder' }}
@@ -801,7 +803,10 @@ const saveDocType = async () => {
       refreshParams: { search: docTypeSearch.value || undefined },
     })
   } else {
-    success = await store.dispatch('documentType/CreateDocumentType', payload)
+    success = await store.dispatch('documentType/CreateDocumentType', {
+      data: payload,
+      refreshParams: { search: docTypeSearch.value || undefined },
+    })
   }
 
   if (success) {

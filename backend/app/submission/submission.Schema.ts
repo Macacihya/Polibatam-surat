@@ -119,6 +119,15 @@ export const AssignVerifiersSchema = z.object({
 
 export type AssignVerifiersSchema = z.infer<typeof AssignVerifiersSchema>;
 
+export const ReplaceStageVerifierSchema = z.object({
+  stage: z.coerce.number().int().min(1).max(3),
+  verifier_id: z.string().min(1, "Verifikator pengganti wajib dipilih"),
+});
+
+export type ReplaceStageVerifierSchema = z.infer<
+  typeof ReplaceStageVerifierSchema
+>;
+
 export const VerifySubmissionSchema = z.object({
   action: z.enum(["APPROVE", "REVISION", "REJECT"]),
   remarks: z.string().optional(),

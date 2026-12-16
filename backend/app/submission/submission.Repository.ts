@@ -155,6 +155,57 @@ class SubmissionRepository {
     }
   }
 
+  private async notifyAdminsForReplacement(
+    tx: Prisma.TransactionClient,
+    {
+      submissionId,
+      title,
+      stage,
+      stageName,
+      creatorName,
+      pendingEmails,
+    }: {
+      submissionId: string;
+      title: string;
+      stage: number;
+      stageName: string;
+      creatorName?: string | null;
+      pendingEmails?: PendingEmail[];
+    }
+  ) {
+    const admins = await tx.tbm_user.findMany({
+      where: {
+        is_deleted: false,
+        is_active: true,
+        OR: [{ is_admin: true }, { role: USER_ROLE.ADMIN }],
+      },
+      select: { id: true },
+    });
+    const adminIds = admins.map((a) => a.id);
+    if (adminIds.length === 0) return;
+
+    const notifTitle = `Perlu Verifikator Pengganti (${stageName})`;
+    const notifMessage = `Pengusul ${creatorName || "pegawai"} terdaftar sebagai verifikator ${stageName} (Tahap ${stage}) pada "${title}". Silakan pilih verifikator pengganti.`;
+
+    await tx.tbl_notification.createMany({
+      data: adminIds.map((userId) => ({
+        user_id: userId,
+        title: notifTitle,
+        message: notifMessage,
+        link: `/submission/${submissionId}`,
+      })),
+    });
+
+    if (pendingEmails) {
+      pendingEmails.push({
+        userIds: adminIds,
+        subject: notifTitle,
+        message: notifMessage,
+        link: `/submission/${submissionId}`,
+      });
+    }
+  }
+
   private async initializeVerificationStages(
     tx: Prisma.TransactionClient,
     submission: { id: string; title: string; creator_id: string | null },
@@ -189,35 +240,39 @@ class SubmissionRepository {
     const stage3Config = stages.find((s) => s.id === 3);
 
     const pickNonCreator = (
-      verifiers?: { user_id: string }[]
+      verifiers?: { user_id: string; user?: tbm_user | null }[]
     ): string | undefined =>
-      (verifiers?.find((v) => v.user_id !== creator?.id) || verifiers?.[0])
-        ?.user_id;
+      verifiers?.find(
+        (v) =>
+          v.user_id !== creator?.id &&
+          v.user &&
+          !v.user.is_deleted &&
+          v.user.is_active !== false
+      )?.user_id;
 
+    // Cek tiap tahap secara ketat: hanya ambil kandidat non-pengusul yang memang terdaftar di tahap tersebut.
+    // Jika pengusul adalah satu-satunya verifikator di tahap tersebut, tandai NEEDS_REPLACEMENT agar Admin memilih penggantinya secara manual.
     if (!stage1VerifierId && stage1Config?.verifiers.length) {
       stage1VerifierId = pickNonCreator(stage1Config.verifiers) || null;
     }
-    if (!stage1VerifierId) {
-      const fallback1 = await tx.tbm_user.findFirst({
-        where: { OR: [{ nip: "198001012005" }, { is_admin: true }] },
-      });
-      stage1VerifierId = fallback1?.id || "198001012005";
-    }
+    const stage1NeedsReplacement = !stage1VerifierId;
 
-    let stage2VerifierId = pickNonCreator(stage2Config?.verifiers);
-    if (!stage2VerifierId) {
-      const fallback2 = await tx.tbm_user.findFirst({
-        where: { nip: { in: ["197903032003", "wadir", "staff"] } },
-      });
-      stage2VerifierId = fallback2?.id || "wadir";
-    }
+    let stage2VerifierId: string | null =
+      pickNonCreator(stage2Config?.verifiers) || null;
+    const stage2NeedsReplacement = !stage2VerifierId;
 
-    let stage3VerifierId = pickNonCreator(stage3Config?.verifiers);
-    if (!stage3VerifierId) {
-      const fallback3 = await tx.tbm_user.findFirst({
-        where: { nip: { in: ["direktur", "197903032003"] } },
+    let stage3VerifierId: string | null =
+      pickNonCreator(stage3Config?.verifiers) || null;
+    const stage3NeedsReplacement = !stage3VerifierId;
+
+    // Kolom verifier_id (non-null FK) tetap diisi FK valid bila status NEEDS_REPLACEMENT;
+    // pengusul tetap tidak dapat memverifikasi dan tahap terkunci hingga Admin menunjuk pengganti.
+    let fallbackFkUserId = creator?.id || null;
+    if (!fallbackFkUserId) {
+      const anyAdmin = await tx.tbm_user.findFirst({
+        where: { is_deleted: false },
       });
-      stage3VerifierId = fallback3?.id || "direktur";
+      fallbackFkUserId = anyAdmin?.id || "admin";
     }
 
     const stage1Name = stage1Config?.name || "Verifikasi Kepala Unit";
@@ -230,35 +285,76 @@ class SubmissionRepository {
           submission_id: submission.id,
           stage: 1,
           stage_name: stage1Name,
-          verifier_id: stage1VerifierId,
-          status: "PENDING",
+          verifier_id: stage1VerifierId || fallbackFkUserId,
+          status: stage1NeedsReplacement ? "NEEDS_REPLACEMENT" : "PENDING",
+          remarks: stage1NeedsReplacement
+            ? "Menunggu Admin menunjuk verifikator pengganti"
+            : null,
         },
         {
           submission_id: submission.id,
           stage: 2,
           stage_name: stage2Name,
-          verifier_id: stage2VerifierId,
-          status: "PENDING",
+          verifier_id: stage2VerifierId || fallbackFkUserId,
+          status: stage2NeedsReplacement ? "NEEDS_REPLACEMENT" : "PENDING",
+          remarks: stage2NeedsReplacement
+            ? "Menunggu Admin menunjuk verifikator pengganti"
+            : null,
         },
         {
           submission_id: submission.id,
           stage: 3,
           stage_name: stage3Name,
-          verifier_id: stage3VerifierId,
-          status: "PENDING",
+          verifier_id: stage3VerifierId || fallbackFkUserId,
+          status: stage3NeedsReplacement ? "NEEDS_REPLACEMENT" : "PENDING",
+          remarks: stage3NeedsReplacement
+            ? "Menunggu Admin menunjuk verifikator pengganti"
+            : null,
         },
       ],
     });
 
-    await this.notifyStageVerifiers(tx, {
-      stage: 1,
-      submissionId: submission.id,
-      title: `Tugas ${stage1Name} (Tahap 1)`,
-      message: `Pengajuan "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
-      extraUserIds: [stage1VerifierId],
-      excludeUserIds: [submission.creator_id],
-      pendingEmails,
-    });
+    if (stage1NeedsReplacement) {
+      await this.notifyAdminsForReplacement(tx, {
+        submissionId: submission.id,
+        title: submission.title,
+        stage: 1,
+        stageName: stage1Name,
+        creatorName: creator?.nama,
+        pendingEmails,
+      });
+    } else {
+      await this.notifyStageVerifiers(tx, {
+        stage: 1,
+        submissionId: submission.id,
+        title: `Tugas ${stage1Name} (Tahap 1)`,
+        message: `Pengajuan "${submission.title}" menunggu peninjauan dan verifikasi Anda.`,
+        extraUserIds: [stage1VerifierId],
+        excludeUserIds: [submission.creator_id],
+        pendingEmails,
+      });
+    }
+
+    if (stage2NeedsReplacement) {
+      await this.notifyAdminsForReplacement(tx, {
+        submissionId: submission.id,
+        title: submission.title,
+        stage: 2,
+        stageName: stage2Name,
+        creatorName: creator?.nama,
+        pendingEmails,
+      });
+    }
+    if (stage3NeedsReplacement) {
+      await this.notifyAdminsForReplacement(tx, {
+        submissionId: submission.id,
+        title: submission.title,
+        stage: 3,
+        stageName: stage3Name,
+        creatorName: creator?.nama,
+        pendingEmails,
+      });
+    }
   }
   async Fetch({
     status,
@@ -764,15 +860,33 @@ class SubmissionRepository {
           existingSubmission?.status == SubmissionStatus.REJECTED) &&
         payload.status == SubmissionStatus.POSTED
       ) {
-        // Reset verifications to PENDING and restart at stage 1
+        // Reset verifications (jaga status NEEDS_REPLACEMENT jika verifier_id == creator_id) dan mulai lagi dari tahap 1
         await tx.tbl_submission_verification.updateMany({
-          where: { submission_id },
+          where: {
+            submission_id,
+            ...(submission.creator_id
+              ? { verifier_id: { not: submission.creator_id } }
+              : {}),
+          },
           data: {
             status: "PENDING",
             remarks: null,
             acted_at: null,
           },
         });
+        if (submission.creator_id) {
+          await tx.tbl_submission_verification.updateMany({
+            where: {
+              submission_id,
+              verifier_id: submission.creator_id,
+            },
+            data: {
+              status: "NEEDS_REPLACEMENT",
+              remarks: "Menunggu Admin menunjuk verifikator pengganti",
+              acted_at: null,
+            },
+          });
+        }
 
         await tx.tbl_submission.update({
           where: { id: submission_id },
@@ -784,15 +898,26 @@ class SubmissionRepository {
         });
         const stage1Name =
           firstVerification?.stage_name || "Verifikasi Kepala Unit";
-        await this.notifyStageVerifiers(tx, {
-          stage: 1,
-          submissionId: submission.id,
-          title: "Pengajuan Diajukan Ulang (Revisi)",
-          message: `Pengajuan "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
-          extraUserIds: [firstVerification?.verifier_id],
-          excludeUserIds: [submission.creator_id],
-          pendingEmails,
-        });
+        if (firstVerification?.status === "NEEDS_REPLACEMENT") {
+          await this.notifyAdminsForReplacement(tx, {
+            submissionId: submission.id,
+            title: submission.title,
+            stage: 1,
+            stageName: stage1Name,
+            creatorName: modifier.nama,
+            pendingEmails,
+          });
+        } else {
+          await this.notifyStageVerifiers(tx, {
+            stage: 1,
+            submissionId: submission.id,
+            title: "Pengajuan Diajukan Ulang (Revisi)",
+            message: `Pengajuan "${submission.title}" telah diperbaiki dan diajukan kembali untuk ${stage1Name} (Tahap 1).`,
+            extraUserIds: [firstVerification?.verifier_id],
+            excludeUserIds: [submission.creator_id],
+            pendingEmails,
+          });
+        }
       } else if (existingSubmission?.status == SubmissionStatus.REVISION) {
         await tx.tbl_submission.update({
           where: { id: submission.id },
@@ -1151,11 +1276,18 @@ class SubmissionRepository {
 
       const isAdmin =
         Boolean(user.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
-      if (!isAdmin && submission.creator_id && submission.creator_id === user.id) {
+      if (submission.creator_id && submission.creator_id === user.id) {
         throw new Error(
           "Anda tidak dapat memverifikasi pengajuan yang Anda buat sendiri."
         );
       }
+
+      if (currentVerification.status === "NEEDS_REPLACEMENT") {
+        throw new Error(
+          `Tahap ${submission.current_stage} memerlukan penunjukan verifikator pengganti oleh Admin terlebih dahulu sebelum dapat diverifikasi.`
+        );
+      }
+
       const isStageCandidate = Boolean(
         stageConfig?.verifiers.some((v) => v.user_id === user.id)
       );
@@ -1338,15 +1470,26 @@ class SubmissionRepository {
           stageNameMap[nextStage] ||
           `Tahap ${nextStage}`;
 
-        await this.notifyStageVerifiers(tx, {
-          stage: nextStage,
-          submissionId: submission.id,
-          title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
-          message: `Pengajuan "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
-          extraUserIds: [nextVerification?.verifier_id],
-          excludeUserIds: [submission.creator_id],
-          pendingEmails,
-        });
+        if (nextVerification?.status === "NEEDS_REPLACEMENT") {
+          await this.notifyAdminsForReplacement(tx, {
+            submissionId: submission.id,
+            title: submission.title,
+            stage: nextStage,
+            stageName: nextStageName,
+            creatorName: submission.creator?.nama,
+            pendingEmails,
+          });
+        } else {
+          await this.notifyStageVerifiers(tx, {
+            stage: nextStage,
+            submissionId: submission.id,
+            title: `Tugas ${nextStageName} (Tahap ${nextStage})`,
+            message: `Pengajuan "${submission.title}" menunggu peninjauan dan keputusan Anda.`,
+            extraUserIds: [nextVerification?.verifier_id],
+            excludeUserIds: [submission.creator_id],
+            pendingEmails,
+          });
+        }
 
         return updated;
       }
@@ -1436,6 +1579,121 @@ class SubmissionRepository {
       }
 
       return updated;
+    });
+    this.dispatchPendingEmails(pendingEmails);
+    return result;
+  }
+
+  async ReplaceStageVerifier({
+    submission_id,
+    stage,
+    verifier_id,
+    actor,
+  }: {
+    submission_id: string;
+    stage: number;
+    verifier_id: string;
+    actor: tbm_user;
+  }) {
+    const pendingEmails: PendingEmail[] = [];
+    const result = await prisma.$transaction(async (tx) => {
+      const submission = await tx.tbl_submission.findFirst({
+        where: { id: submission_id, is_deleted: false },
+        include: {
+          verifications: {
+            orderBy: { stage: "asc" },
+            include: { verifier: true },
+          },
+        },
+      });
+
+      if (!submission) throw new Error("Pengajuan tidak ditemukan.");
+      if (
+        [
+          SubmissionStatus.APPROVED,
+          SubmissionStatus.PUBLISHED,
+          SubmissionStatus.REJECTED,
+        ].includes(submission.status)
+      ) {
+        throw new Error(
+          `Tidak dapat mengganti verifikator karena pengajuan berstatus ${submission.status}.`
+        );
+      }
+
+      const replacement = await tx.tbm_user.findFirst({
+        where: {
+          OR: [{ id: verifier_id }, { nip: verifier_id }],
+          is_deleted: false,
+          is_active: true,
+        },
+      });
+      if (!replacement) {
+        throw new Error("Pegawai pengganti tidak ditemukan atau tidak aktif.");
+      }
+
+      if (submission.creator_id && replacement.id === submission.creator_id) {
+        throw new Error(
+          "Pengusul tidak boleh ditunjuk sebagai verifikator untuk pengajuannya sendiri."
+        );
+      }
+
+      const targetVerification = submission.verifications.find(
+        (v) => v.stage === Number(stage)
+      );
+      if (!targetVerification) {
+        throw new Error(`Tahap verifikasi ${stage} tidak ditemukan pada surat ini.`);
+      }
+      if (targetVerification.status === "APPROVED") {
+        throw new Error(`Tahap ${stage} sudah disetujui dan tidak dapat diganti.`);
+      }
+
+      const stageName = targetVerification.stage_name || `Tahap ${stage}`;
+
+      await tx.tbl_submission_verification.update({
+        where: { id: targetVerification.id },
+        data: {
+          verifier_id: replacement.id,
+          status: "PENDING",
+          remarks: null,
+          acted_at: null,
+        },
+      });
+
+      await tx.tbl_submission_log.create({
+        data: {
+          creator_id: actor.id,
+          submission_id,
+          status: submission.status,
+          remarks: `Admin (${actor.nama}) menunjuk ${replacement.nama} sebagai verifikator pengganti pada ${stageName} (Tahap ${stage}).`,
+        },
+      });
+
+      const notifTitle = `Ditunjuk sebagai Verifikator Pengganti (${stageName})`;
+      const notifMessage = `Anda ditunjuk oleh Admin sebagai verifikator pengganti pada Tahap ${stage} (${stageName}) untuk pengajuan "${submission.title}".`;
+      await tx.tbl_notification.create({
+        data: {
+          user_id: replacement.id,
+          title: notifTitle,
+          message: notifMessage,
+          link: `/submission/${submission.id}`,
+        },
+      });
+      pendingEmails.push({
+        userIds: [replacement.id],
+        subject: notifTitle,
+        message: notifMessage,
+        link: `/submission/${submission.id}`,
+      });
+
+      return await tx.tbl_submission.findUnique({
+        where: { id: submission_id },
+        include: {
+          verifications: {
+            orderBy: { stage: "asc" },
+            include: { verifier: true },
+          },
+        },
+      });
     });
     this.dispatchPendingEmails(pendingEmails);
     return result;

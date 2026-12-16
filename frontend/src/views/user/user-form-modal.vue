@@ -251,14 +251,21 @@ const handleSubmit = async () => {
   const result = await refForm.value?.validate()
   if (!result?.valid) return
 
+  const normalizeOptional = val => {
+    const trimmed = val !== null && val !== undefined ? String(val).trim() : ''
+    if (trimmed) return trimmed
+
+    return isEdit.value ? '' : undefined
+  }
+
   const payload = {
     nama: form.value.nama?.trim(),
-    email: form.value.email?.trim() || undefined,
-    gelar_dpn: form.value.gelar_dpn?.trim() || undefined,
-    gelar_blk: form.value.gelar_blk?.trim() || undefined,
-    unit: form.value.unit ? String(form.value.unit).trim() : undefined,
-    staff: form.value.staff?.trim() || undefined,
-    status_karyawan: form.value.status_karyawan?.trim() || undefined,
+    email: normalizeOptional(form.value.email),
+    gelar_dpn: normalizeOptional(form.value.gelar_dpn),
+    gelar_blk: normalizeOptional(form.value.gelar_blk),
+    unit: normalizeOptional(form.value.unit),
+    staff: normalizeOptional(form.value.staff),
+    status_karyawan: normalizeOptional(form.value.status_karyawan),
     role: form.value.role,
     is_active: form.value.is_active,
   }

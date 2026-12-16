@@ -4,7 +4,6 @@ import { USER_ROLE, hasRole, isAdmin, isVerifier } from '@/utils/utils'
 const ADMIN_ONLY_ROUTES = [
   'setup-template',
   'setup-verification',
-  'setup-numbering',
   'setup-backup',
   'setup-group-form',
 ]
@@ -12,7 +11,6 @@ const ADMIN_ONLY_ROUTES = [
 const ADMIN_ONLY_PATH_PREFIXES = [
   '/setup/template',
   '/setup/verification',
-  '/setup/numbering',
   '/setup/backup',
   '/setup/group/form',
 ]
@@ -59,6 +57,12 @@ export const setupGuards = router => {
       ADMIN_ONLY_PATH_PREFIXES.some(prefix => routePath.startsWith(prefix))
     ) {
       if (!isAdmin())
+        return '/403'
+    }
+
+    // Halaman pola penomoran hanya untuk Admin atau Staff TU
+    if (routeName === 'setup-numbering' || routePath.startsWith('/setup/numbering')) {
+      if (!hasRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU))
         return '/403'
     }
 

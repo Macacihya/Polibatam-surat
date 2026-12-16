@@ -354,7 +354,7 @@ const signerInfo = computed(() => {
   verifications.sort((a, b) => Number(b.stage || 0) - Number(a.stage || 0))
   const approvedVerifier = verifications.find(v => v.status === 'APPROVED' && v.verifier)?.verifier
 
-  return approvedVerifier || data?.creator || getCurrentUser()
+  return approvedVerifier || getCurrentUser()
 })
 
 const signerFullName = computed(() => {
@@ -391,7 +391,7 @@ const buildQrPreview = async () => {
 
   const tteLink = signer.tte_link || null
   const qrContent = tteLink
-    ? `${tteLink}\n---\nNama: ${signer.nama || '-'}\nNIK: ${signer.nip || '-'}\nJudul: ${localTitle.value || '-'}\nNo: ${localCode.value || '-'}`
+    ? resolveRepositoryUrl(tteLink)
     : JSON.stringify({
         nama: signer.nama || '-',
         nik: signer.nip || '-',
@@ -444,8 +444,12 @@ const handleSubmit = async () => {
   }
 
   // Determine final filepath (uploaded file or existing filepath string)
+  const hasPickedFile = Array.isArray(localFile.value)
+    ? localFile.value.length > 0
+    : Boolean(localFile.value)
+
   let finalFile = existingFilepath.value
-  if (localFile.value) {
+  if (hasPickedFile) {
     finalFile = Array.isArray(localFile.value) ? localFile.value[0] : localFile.value
   }
 
@@ -454,9 +458,15 @@ const handleSubmit = async () => {
     return
   }
 
+  const isAutoNumber = Boolean(
+    numberingPreview.value?.suggested_code &&
+    localCode.value === numberingPreview.value.suggested_code,
+  )
+
   // Commit synchronized state to store form once
   store.commit('submission/SET_FORM', { key: 'title', value: localTitle.value })
   store.commit('submission/SET_FORM', { key: 'code', value: localCode.value })
+  store.commit('submission/SET_FORM', { key: 'auto_number', value: isAutoNumber })
   store.commit('submission/SET_FORM', { key: 'date', value: localDate.value })
   store.commit('submission/SET_FORM', { key: 'filepath', value: finalFile || '' })
   store.commit('submission/SET_FORM', { key: 'users', value: localUsers.value })

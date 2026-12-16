@@ -10,6 +10,7 @@ import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { Placeholder } from '@tiptap/extension-placeholder'
 import { resolveRepositoryUrl } from '@/utils/utils'
+import QRCode from 'qrcode'
 
 const props = defineProps({
   modelValue: {
@@ -28,11 +29,44 @@ const props = defineProps({
     type: String,
     default: 'Mulai ketik naskah surat atau muat dari template...',
   },
+  signatureInfo: {
+    type: Object,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['update:modelValue', 'download'])
 
 const isFullscreen = ref(false)
+const signatureQrUrl = ref('')
+
+const resolvedSignatureLink = computed(() => {
+  const link = props.signatureInfo?.tteLink || ''
+
+  return link ? resolveRepositoryUrl(link) : ''
+})
+
+watch(
+  () => props.signatureInfo,
+  async info => {
+    if (!info || !info.tteLink) {
+      signatureQrUrl.value = ''
+
+      return
+    }
+    const content = resolveRepositoryUrl(info.tteLink)
+    try {
+      signatureQrUrl.value = await QRCode.toDataURL(content, {
+        width: 160,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+      })
+    } catch {
+      signatureQrUrl.value = ''
+    }
+  },
+  { immediate: true, deep: true },
+)
 
 const editor = useEditor({
   content: props.modelValue || '<p></p>',
@@ -91,6 +125,8 @@ watch(
 const toggleFullscreen = () => {
   isFullscreen.value = !isFullscreen.value
 }
+
+const isPdfFile = computed(() => Boolean(props.filepath && props.filepath.toLowerCase().endsWith('.pdf')))
 
 const handleDownload = () => {
   if (props.filepath) {
@@ -382,18 +418,18 @@ onBeforeUnmount(() => {
           v-if="filepath"
           size="small"
           variant="tonal"
-          color="primary"
+          :color="isPdfFile ? 'success' : 'primary'"
           density="comfortable"
           class="text-none"
-          title="Unduh berkas .docx asli"
+          :title="isPdfFile ? 'Unduh PDF Resmi' : 'Unduh berkas .docx asli'"
           @click="handleDownload"
         >
           <VIcon
-            icon="tabler-download"
+            :icon="isPdfFile ? 'tabler-file-type-pdf' : 'tabler-download'"
             size="18"
             class="me-1"
           />
-          <span>Unduh .docx</span>
+          <span>{{ isPdfFile ? 'Unduh PDF Resmi' : 'Unduh .docx' }}</span>
         </VBtn>
 
         <VBtn
@@ -414,6 +450,56 @@ onBeforeUnmount(() => {
           :editor="editor"
           class="word-editor-content"
         />
+
+        <!-- BLOK TANDA TANGAN ELEKTRONIK (TTE) OTOMATIS SAAT DISETUJUI / DITERBITKAN -->
+        <div
+          v-if="signatureInfo"
+          class="tte-signature-block"
+        >
+          <div class="tte-signature-box">
+            <div>Batam, {{ signatureInfo.dateText || '-' }}</div>
+            <div>{{ signatureInfo.signerRole || 'Pejabat Penandatangan' }}</div>
+
+            <div
+              v-if="signatureInfo.tteLink && signatureQrUrl"
+              class="tte-qr-card"
+            >
+              <img
+                :src="signatureQrUrl"
+                alt="Barcode QR TTE Penandatangan"
+                class="tte-qr-img"
+              >
+              <div class="tte-qr-meta">
+                <div class="font-weight-bold">Ditandatangani secara elektronik</div>
+                <div>{{ signatureInfo.signerName || '-' }}</div>
+                <div>NIK/NIP: {{ signatureInfo.signerNip || '-' }}</div>
+                <a
+                  :href="resolvedSignatureLink"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="tte-link-url"
+                >
+                  {{ signatureInfo.tteLink }}
+                </a>
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="tte-qr-card"
+            >
+              <div class="tte-qr-meta">
+                <div class="font-weight-bold">Disetujui Secara Elektronik</div>
+                <div class="tte-link-missing">
+                  Barcode TTE belum tersedia — Penandatangan belum mengisi Link TTE pada menu Profil &amp; Link TTE.
+                </div>
+              </div>
+            </div>
+
+            <div class="font-weight-bold">{{ signatureInfo.signerName || '-' }}</div>
+            <div>NIP/NIK. {{ signatureInfo.signerNip || '-' }}</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -511,16 +597,25 @@ onBeforeUnmount(() => {
         margin: 0.5em 0;
       }
 
-      /* Polished Word-like tables */
+      /* Polished Word-like tables (berlaku untuk TableView tanpa class & HTML render) */
+      .tableWrapper {
+        overflow-x: auto;
+        margin: 1.2em 0;
+      }
+
+      table,
       table.word-editor-table {
         width: 100%;
         border-collapse: collapse;
         margin: 1.2em 0;
         table-layout: fixed;
+        border: 1px solid #64748b;
 
         td, th {
           min-width: 80px;
-          border: 1px solid #cbd5e1;
+          min-height: 36px;
+          height: 36px;
+          border: 1px solid #64748b;
           padding: 8px 12px;
           vertical-align: top;
           box-sizing: border-box;
@@ -528,6 +623,10 @@ onBeforeUnmount(() => {
 
           > * {
             margin-bottom: 0;
+          }
+
+          > p:empty::before {
+            content: '\00a0';
           }
         }
 
@@ -545,8 +644,86 @@ onBeforeUnmount(() => {
           background: rgba(14, 165, 233, 0.15);
           pointer-events: none;
         }
+
+        .column-resize-handle {
+          position: absolute;
+          right: -2px;
+          top: 0;
+          bottom: -2px;
+          width: 4px;
+          background-color: #3b82f6;
+          pointer-events: none;
+        }
+      }
+
+      .tableWrapper > table {
+        margin: 0;
       }
     }
+  }
+
+  .tte-signature-block {
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px dashed #cbd5e1;
+    display: flex;
+    justify-content: flex-end;
+    font-family: 'Bookman Old Style', 'Times New Roman', Georgia, serif;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #0f172a;
+  }
+
+  .tte-signature-box {
+    width: 320px;
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .tte-qr-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0;
+    padding: 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background-color: #f8fafc;
+  }
+
+  .tte-qr-img {
+    width: 78px;
+    height: 78px;
+    flex-shrink: 0;
+    display: block;
+  }
+
+  .tte-qr-meta {
+    font-size: 11px;
+    line-height: 1.35;
+    color: #334155;
+    word-break: break-word;
+  }
+
+  .tte-link-url {
+    display: inline-block;
+    margin-top: 2px;
+    color: #1d4ed8;
+    text-decoration: underline;
+  }
+
+  .tte-link-missing {
+    margin-top: 2px;
+    color: #b45309;
+    font-style: italic;
+  }
+
+  .tte-handwritten-img {
+    display: block;
+    max-height: 72px;
+    max-width: 220px;
+    object-fit: contain;
+    margin: 6px 0;
   }
 }
 </style>

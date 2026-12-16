@@ -68,7 +68,51 @@
           title="Progres Alur Verifikasi Berantai"
           :subtitle="trackingSubtitle"
         >
+          <template
+            v-if="canAdminManageVerifiers"
+            #append
+          >
+            <VBtn
+              size="small"
+              :color="anyNeedsReplacement ? 'warning' : 'primary'"
+              :variant="anyNeedsReplacement ? 'flat' : 'tonal'"
+              prepend-icon="tabler-user-edit"
+              @click="openReplaceDialog()"
+            >
+              {{ anyNeedsReplacement ? 'Tunjuk Verifikator Pengganti' : 'Ganti Verifikator' }}
+            </VBtn>
+          </template>
+
           <VCardText>
+            <VAlert
+              v-if="needsReplacementCurrentStage"
+              type="warning"
+              variant="tonal"
+              icon="tabler-user-exclamation"
+              class="mb-4"
+            >
+              <div class="d-flex align-center justify-space-between flex-wrap gap-3">
+                <div>
+                  <div class="font-weight-bold">
+                    Tahap {{ submission?.current_stage }} Terkunci — Menunggu Penunjukan Verifikator Pengganti
+                  </div>
+                  <div class="text-body-2 mt-1">
+                    Pengusul terdaftar sebagai verifikator pada tahap ini sehingga tidak dapat memverifikasi pengajuannya sendiri. {{ isAdmin() ? 'Admin wajib menunjuk verifikator pengganti terlebih dahulu sebelum tahap dapat diproses.' : 'Menunggu Admin menunjuk verifikator pengganti.' }}
+                  </div>
+                </div>
+                <VBtn
+                  v-if="isAdmin()"
+                  size="small"
+                  color="warning"
+                  variant="flat"
+                  prepend-icon="tabler-user-plus"
+                  @click="openReplaceDialog(submission?.current_stage)"
+                >
+                  Tunjuk Pengganti Sekarang
+                </VBtn>
+              </div>
+            </VAlert>
+
             <VerificationStepper :steps="tracking.steps" />
           </VCardText>
         </VCard>
@@ -173,6 +217,24 @@
                     Setujui
                   </VBtn>
                 </template>
+
+                <VChip
+                  v-else-if="needsReplacementCurrentStage"
+                  color="warning"
+                  size="small"
+                  variant="tonal"
+                >
+                  Menunggu Penunjukan Pengganti
+                </VChip>
+
+                <VChip
+                  v-else-if="submission?.status === 'POSTED' && isSelfSubmission"
+                  color="info"
+                  size="small"
+                  variant="tonal"
+                >
+                  Pengajuan Anda (Verifikasi dialihkan)
+                </VChip>
 
                 <VBtn
                   variant="tonal"
@@ -299,14 +361,27 @@
                   />
                   <span class="text-h6 font-weight-bold">Pratinjau Naskah Dokumen Surat (Word)</span>
                 </div>
-                <div v-if="submission?.template?.title" class="d-flex align-center gap-2">
+                <div class="d-flex align-center gap-2 flex-wrap">
                   <VChip
+                    v-if="submission?.template?.title"
                     size="small"
                     color="primary"
                     variant="outlined"
                   >
                     Format Template: {{ submission.template.title }}
                   </VChip>
+                  <VBtn
+                    v-if="officialPdfPath"
+                    size="small"
+                    color="success"
+                    variant="flat"
+                    :href="resolveRepositoryUrl(officialPdfPath)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    prepend-icon="tabler-file-type-pdf"
+                  >
+                    Unduh PDF Resmi
+                  </VBtn>
                 </div>
               </div>
 
@@ -314,7 +389,8 @@
               <WordDocumentEditor
                 :model-value="docHtml"
                 :readonly="true"
-                :filepath="docFilepath || submission?.filepath || ''"
+                :filepath="activeDocumentFilepath"
+                :signature-info="signatureInfo"
               />
             </div>
 
@@ -557,6 +633,14 @@
       :submission="submission"
     />
 
+    <!-- REPLACE STAGE VERIFIER DIALOG (ADMIN STRICT MODE) -->
+    <ReplaceVerifierDialog
+      v-model:isDialogVisible="isReplaceDialogVisible"
+      :submission="submission"
+      :default-stage="replaceTargetStage"
+      @replaced="() => fetchSubmission(submission_id)"
+    />
+
     <!-- DIALOG PRATINJAU VERSI DOKUMEN (FR-31) -->
     <VDialog
       v-model="isVersionPreviewOpen"
@@ -598,9 +682,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
-import { formatCalendar, formatTanggal, getCurrentUser, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
+import { formatCalendar, formatTanggal, getCurrentUser, getRoleMeta, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
 import VerificationDecisionDialog from '@/views/verification/verification-decision-dialog.vue'
+import ReplaceVerifierDialog from '@/views/verification/replace-verifier-dialog.vue'
 
 const store = useVuex()
 const route = useRoute()
@@ -613,6 +698,13 @@ const docFilepath = ref('')
 
 const isDecisionVisible = ref(false)
 const decisionMode = ref('approve')
+const isReplaceDialogVisible = ref(false)
+const replaceTargetStage = ref(null)
+
+const openReplaceDialog = (stage = null) => {
+  replaceTargetStage.value = stage
+  isReplaceDialogVisible.value = true
+}
 
 const isVersionPreviewOpen = ref(false)
 const previewVersion = ref(null)
@@ -670,6 +762,39 @@ const submissionAttachments = computed(() => {
   return []
 })
 
+const activeDocumentFilepath = computed(() => docFilepath.value || submission.value?.filepath || '')
+
+const officialPdfPath = computed(() => {
+  const fp = activeDocumentFilepath.value
+  if (!fp) return ''
+
+  return submission.value?.status === 'PUBLISHED' || fp.toLowerCase().endsWith('.pdf') ? fp : ''
+})
+
+const signatureInfo = computed(() => {
+  const data = submission.value
+  if (!data || !['APPROVED', 'PUBLISHED'].includes(data.status)) return null
+
+  const verifications = Array.isArray(data.verifications) ? [...data.verifications] : []
+  verifications.sort((a, b) => Number(b.stage || 0) - Number(a.stage || 0))
+  const signer = verifications.find(v => v.status === 'APPROVED' && v.verifier)?.verifier
+  if (!signer) return null
+
+  const signerName = [signer.gelar_dpn, signer.nama, signer.gelar_blk].filter(Boolean).join(' ')
+  const dateRaw = data.published_at || data.updated_at || data.pickup_plan
+
+  return {
+    signerName,
+    signerNip: signer.nip || '-',
+    signerRole: signer.staff || getRoleMeta(signer).label,
+    tteLink: signer.tte_link || '',
+    title: data.title || '',
+    code: data.code || '-',
+    dateText: dateRaw ? formatTanggal(dateRaw) : '-',
+    documentId: data.id,
+  }
+})
+
 const documentVersions = computed(() => {
   const fromStore = store.state.submission.versions
   if (Array.isArray(fromStore) && fromStore.length > 0) return fromStore
@@ -704,13 +829,63 @@ const canEditSubmission = computed(() => {
   return submission.value.creator_id === me.id || submission.value.creator?.nip === me.nip
 })
 
+const isSelfSubmission = computed(() => {
+  const currentUser = getCurrentUser()
+  if (!currentUser || !submission.value) return false
+
+  return (
+    (currentUser.id && submission.value.creator_id === currentUser.id) ||
+    (currentUser.nip && submission.value.creator?.nip === currentUser.nip)
+  )
+})
+
+const currentVerificationRow = computed(() => {
+  const list = submission.value?.verifications
+  if (!Array.isArray(list)) return null
+  const stage = Number(submission.value?.current_stage || 1)
+
+  return list.find(v => Number(v.stage) === stage) || null
+})
+
+const needsReplacementCurrentStage = computed(() => {
+  if (!submission.value || submission.value.status !== 'POSTED') return false
+
+  return currentVerificationRow.value?.status === 'NEEDS_REPLACEMENT'
+})
+
+const anyNeedsReplacement = computed(() => {
+  const list = submission.value?.verifications
+  if (!Array.isArray(list)) return false
+
+  return list.some(v => v.status === 'NEEDS_REPLACEMENT')
+})
+
+const canAdminManageVerifiers = computed(() => {
+  if (!isAdmin() || !submission.value) return false
+  if (!['DRAFT', 'POSTED', 'REVISION'].includes(submission.value.status)) return false
+  const list = submission.value?.verifications
+
+  return Array.isArray(list) && list.some(v => v.status !== 'APPROVED')
+})
+
 // Active verifier authorization check
 const canVerify = computed(() => {
   if (!submission.value) return false
   if (submission.value.status !== 'POSTED') return false
 
-  // Admin always has bypass authorization
+  // Terkunci secara ketat bila tahap aktif masih menunggu Admin menunjuk verifikator pengganti
+  if (needsReplacementCurrentStage.value) return false
+
+  // Pengusul tidak bisa memverifikasi pengajuan miliknya sendiri di tahap mana pun
+  if (isSelfSubmission.value) return false
+
+  // Admin dapat memverifikasi pengajuan pegawai lain
   if (isAdmin()) return true
+
+  const me = getCurrentUser()
+  if (me?.id && currentVerificationRow.value?.verifier_id === me.id && currentVerificationRow.value?.status === 'PENDING') {
+    return true
+  }
 
   // Check if current user is assigned to submission's current_stage
   const myStages = getVerifierStages()
@@ -733,7 +908,12 @@ const openDecision = mode => {
 
 const fetchSubmission = async id => {
   if (!id) return
-  await store.dispatch('submission/GetReport', id)
+  docHtml.value = '<p></p>'
+  docFilepath.value = ''
+
+  const report = await store.dispatch('submission/GetReport', id)
+  if (!report) return
+
   await Promise.all([
     store.dispatch('verification/GetTracking', id),
     store.dispatch('submission/FetchSubmissionVersions', id),

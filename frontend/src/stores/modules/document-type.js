@@ -19,6 +19,10 @@ const documentType = {
     },
     items: [],
     activeItems: [],
+    filter: {
+      search: '',
+      is_active: undefined,
+    },
   },
   mutations: {
     SET_IS_LOADING(state, { key, value }) {
@@ -30,15 +34,26 @@ const documentType = {
     SET_ACTIVE_ITEMS(state, payload) {
       state.activeItems = payload || []
     },
+    SET_FILTER(state, payload) {
+      state.filter = { ...state.filter, ...payload }
+    },
   },
   actions: {
-    GetDocumentTypes: async (context, params = {}) => {
+    GetDocumentTypes: async (context, params) => {
       context.commit('SET_IS_LOADING', { key: 'items', value: true })
 
       try {
+        if (params !== undefined) {
+          context.commit('SET_FILTER', {
+            search: params.search || '',
+            is_active: params.is_active,
+          })
+        }
+
+        const raw = params !== undefined ? params : context.state.filter
         const queryParams = {}
-        if (params.search) queryParams.search = params.search
-        if (params.is_active !== undefined && params.is_active !== null) queryParams.is_active = params.is_active
+        if (raw.search) queryParams.search = raw.search
+        if (raw.is_active !== undefined && raw.is_active !== null) queryParams.is_active = raw.is_active
 
         const result = await axiosInstance({
           url: '/document-types',
@@ -49,7 +64,7 @@ const documentType = {
         const data = result.data?.data || []
         context.commit('SET_ITEMS', data)
 
-        if (params.is_active === true) {
+        if (raw.is_active === true) {
           context.commit('SET_ACTIVE_ITEMS', data)
         }
 
@@ -86,19 +101,23 @@ const documentType = {
       }
     },
 
-    CreateDocumentType: async (context, payload) => {
+    CreateDocumentType: async (context, payloadOrOptions) => {
       context.commit('SET_IS_LOADING', { key: 'action', value: true })
+
+      const isWrapped = Boolean(payloadOrOptions && payloadOrOptions.data)
+      const data = isWrapped ? payloadOrOptions.data : payloadOrOptions
+      const refreshParams = isWrapped ? payloadOrOptions.refreshParams : undefined
 
       try {
         const result = await axiosInstance({
           url: '/document-types',
           method: 'POST',
-          data: payload,
+          data,
         })
 
         toast.success(result.data?.message || 'Jenis naskah dinas berhasil ditambahkan.')
         await Promise.all([
-          context.dispatch('GetDocumentTypes'),
+          context.dispatch('GetDocumentTypes', refreshParams),
           context.dispatch('FetchActiveDocumentTypes'),
         ])
 
@@ -112,7 +131,7 @@ const documentType = {
       }
     },
 
-    UpdateDocumentType: async (context, { id, data, refreshParams = {} }) => {
+    UpdateDocumentType: async (context, { id, data, refreshParams }) => {
       context.commit('SET_IS_LOADING', { key: 'action', value: true })
 
       try {
@@ -139,7 +158,7 @@ const documentType = {
       }
     },
 
-    DeleteDocumentType: async (context, { id, refreshParams = {} }) => {
+    DeleteDocumentType: async (context, { id, refreshParams }) => {
       context.commit('SET_IS_LOADING', { key: 'action', value: true })
 
       try {

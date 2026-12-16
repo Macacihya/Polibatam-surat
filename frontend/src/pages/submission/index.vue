@@ -139,9 +139,10 @@
 
           <template #item.actions="{ item }">
             <div class="d-flex justify-end align-center">
-              <IconBtn :to="`/submission/${item.id}`">
-                <VIcon icon="tabler-eye" />
-              </IconBtn>
+              <DetailStageHoverBtn
+                :item="item"
+                :to="`/submission/${item.id}`"
+              />
               
               <MoreBtn
                 :menu-list="computedMoreList(item)"
@@ -170,6 +171,7 @@ const selectedType = ref(route.query.type || "ALL")
 const isDialogFormRejectVisible = ref(false)
 
 const onChangeTab = tab => {
+  activeTab.value = tab
   table_options.value = { page: 1 }
   router.push({ query: { ...route.query, tab } })
   refetch()
@@ -318,7 +320,7 @@ const computedMoreList = computed(() => {
       title: 'Proses Verifikasi',
       prependIcon: 'tabler-file-check',
       to: '/verification',
-      hidden: item.status !== 'POSTED' || !isVerifier(),
+      hidden: item.status !== 'POSTED' || !isVerifier() || (!isAdmin() && item.creator_id && item.creator_id === getCurrentUser()?.id),
     },
     {
       title: 'Terbitkan Dokumen',
@@ -357,8 +359,10 @@ const handleUpdateStatus = async (submission_id, status) => {
   }
   const confirm = await SwalUpdateStatus(status)
   if (confirm) {
-    store.dispatch("submission/UpdateStatus", { id: submission_id, status })
-    onChangeTab(status)
+    const ok = await store.dispatch("submission/UpdateStatus", { id: submission_id, status })
+    if (ok) {
+      onChangeTab(status)
+    }
   }
 }
 

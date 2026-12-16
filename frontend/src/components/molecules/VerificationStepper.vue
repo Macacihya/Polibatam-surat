@@ -1,6 +1,7 @@
 <template>
   <div
     class="verification-stepper"
+    :class="{ 'is-compact': compact }"
     role="list"
   >
     <div
@@ -14,25 +15,25 @@
         <VAvatar
           :color="meta(step.state).color"
           :variant="step.state === 'PENDING' ? 'tonal' : 'flat'"
-          size="40"
+          :size="compact ? 32 : 40"
         >
           <VIcon
             :icon="meta(step.state).icon"
-            size="22"
+            :size="compact ? 18 : 22"
           />
         </VAvatar>
       </div>
 
       <div class="vs-body">
-        <div class="text-overline">
+        <div :class="compact ? 'vs-stage-tag text-medium-emphasis' : 'text-overline'">
           Tahap {{ step.stage }}
         </div>
-        <div class="text-body-1 font-weight-medium">
+        <div :class="compact ? 'text-body-2 font-weight-semibold text-high-emphasis' : 'text-body-1 font-weight-medium'">
           {{ step.name }}
         </div>
 
         <VChip
-          size="small"
+          :size="compact ? 'x-small' : 'small'"
           label
           class="mt-1"
           :color="meta(step.state).color"
@@ -40,7 +41,10 @@
           {{ meta(step.state).label }}
         </VChip>
 
-        <div class="text-caption mt-2 text-medium-emphasis">
+        <div
+          class="mt-2 text-medium-emphasis text-wrap"
+          :class="compact ? 'vs-meta-text' : 'text-caption'"
+        >
           <template v-if="step.state === 'DONE' || step.state === 'REJECTED' || step.state === 'REVISION'">
             {{ step.state === 'DONE' ? 'Disetujui' : step.state === 'REVISION' ? 'Diminta revisi' : 'Ditolak' }} oleh {{ capitalize(step.acted_by?.nama) }}
             <br>
@@ -49,6 +53,9 @@
           <template v-else-if="step.state === 'CURRENT'">
             Menunggu: {{ names(step.verifiers) }}
           </template>
+          <template v-else-if="step.state === 'NEEDS_REPLACEMENT'">
+            Menunggu Admin menunjuk verifikator pengganti
+          </template>
           <template v-else>
             Belum diproses
           </template>
@@ -56,7 +63,7 @@
 
         <div
           v-if="(step.state === 'REJECTED' || step.state === 'REVISION') && step.remarks"
-          :class="step.state === 'REVISION' ? 'text-caption text-warning mt-1' : 'text-caption text-error mt-1'"
+          :class="[compact ? 'vs-meta-text mt-1' : 'text-caption mt-1', step.state === 'REVISION' ? 'text-warning' : 'text-error']"
         >
           Catatan: {{ step.remarks }}
         </div>
@@ -72,11 +79,16 @@ defineProps({
     type: Array,
     default: () => [],
   },
+  compact: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const STATE_META = {
   DONE: { color: 'success', icon: 'tabler-check', label: 'Selesai' },
   CURRENT: { color: 'warning', icon: 'tabler-clock', label: 'Sedang diproses' },
+  NEEDS_REPLACEMENT: { color: 'error', icon: 'tabler-user-exclamation', label: 'Perlu Pengganti' },
   REVISION: { color: 'warning', icon: 'tabler-edit', label: 'Perlu Revisi' },
   PENDING: { color: 'secondary', icon: 'tabler-circle-dashed', label: 'Menunggu giliran' },
   REJECTED: { color: 'error', icon: 'tabler-x', label: 'Ditolak' },
@@ -128,6 +140,39 @@ const names = (verifiers = []) => verifiers.length
   margin-block-end: 0.75rem;
 }
 
+.vs-body {
+  min-inline-size: 0;
+}
+
+.vs-stage-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.vs-meta-text {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.verification-stepper.is-compact {
+  .vs-step {
+    padding-inline: 0.375rem;
+
+    &:not(:last-child)::after {
+      inset-block-start: 16px;
+      inset-inline: calc(50% + 22px) calc(-50% + 22px);
+    }
+  }
+
+  .vs-marker {
+    margin-block-end: 0.5rem;
+  }
+}
+
 @media (max-width: 599px) {
   .verification-stepper {
     flex-direction: column;
@@ -150,6 +195,15 @@ const names = (verifiers = []) => verifiers.length
 
   .vs-marker {
     margin-block-end: 0;
+  }
+
+  .verification-stepper.is-compact .vs-step {
+    padding-block-end: 1rem;
+
+    &:not(:last-child)::after {
+      inset-block: 38px -2px;
+      inset-inline: 15px auto;
+    }
   }
 }
 </style>

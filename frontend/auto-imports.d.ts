@@ -76,6 +76,7 @@ declare global {
   const getVerifierStages: typeof import('./src/utils/utils.js')['getVerifierStages']
   const h: typeof import('vue')['h']
   const hasRole: typeof import('./src/utils/utils.js')['hasRole']
+  const hasRoleForUser: typeof import('./src/utils/utils.js')['hasRoleForUser']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
   const inject: typeof import('vue')['inject']
   const injectLocal: typeof import('@vueuse/core')['injectLocal']
@@ -452,6 +453,7 @@ declare module 'vue' {
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
+    readonly hasRoleForUser: UnwrapRef<typeof import('./src/utils/utils.js')['hasRoleForUser']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>
@@ -822,6 +824,7 @@ declare module '@vue/runtime-core' {
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
+    readonly hasRoleForUser: UnwrapRef<typeof import('./src/utils/utils.js')['hasRoleForUser']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('@vueuse/core')['injectLocal']>

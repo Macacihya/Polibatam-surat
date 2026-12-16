@@ -40,11 +40,19 @@ const template = {
     },
   },
   actions: {
-    GetTemplates: async (context, params = {}) => {
+    GetTemplates: async (context, params) => {
       context.commit("SET_IS_LOADING", { key: "templates", value: true });
 
       try {
-        const raw = { ...context.state.filter, ...params };
+        if (params !== undefined) {
+          context.commit("SET_FILTER", {
+            search: params.search || "",
+            type: params.type || null,
+            is_active: params.is_active,
+          });
+        }
+
+        const raw = params !== undefined ? params : context.state.filter;
         const queryParams = {};
         if (raw.search) queryParams.search = raw.search;
         if (raw.type && raw.type !== "Semua" && raw.type !== "null") queryParams.type = raw.type;

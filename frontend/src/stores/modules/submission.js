@@ -29,6 +29,7 @@ const createDefaultForm = () => ({
   // publish / word docx path
   filepath: "",
   code: "",
+  auto_number: false,
   date: "",
 });
 
@@ -77,10 +78,14 @@ const buildSubmissionFormData = (payload, { isUpdate = false } = {}) => {
   });
 
   if (isUpdate) {
-    const keptIds = (payload.existing_attachments || [])
-      .map((a) => a?.id)
-      .filter(Boolean);
-    formData.append("keep_attachment_ids", JSON.stringify(keptIds));
+    const existingList = payload.existing_attachments || [];
+    const hasKeptLegacy = existingList.some((a) => a && !a.id);
+    if (!hasKeptLegacy) {
+      const keptIds = existingList
+        .map((a) => a?.id)
+        .filter(Boolean);
+      formData.append("keep_attachment_ids", JSON.stringify(keptIds));
+    }
   }
 
   const hasAttachments =
@@ -119,6 +124,10 @@ const submission = {
       total_items: 0,
       total_pages: 0,
     },
+    filter: {
+      status: undefined,
+      type: undefined,
+    },
     form: createDefaultForm(),
     is_update: "",
 
@@ -132,6 +141,9 @@ const submission = {
     },
     SET_OPTIONS_TABLE(state, payload) {
       Object.assign(state.table_options, payload);
+    },
+    SET_FILTER(state, payload) {
+      Object.assign(state.filter, payload);
     },
     SET_META(state, payload) {
       Object.assign(state.meta, payload);
@@ -164,6 +176,15 @@ const submission = {
         value: true,
       });
 
+      if (params !== undefined) {
+        context.commit("SET_FILTER", {
+          status: params?.status,
+          type: params?.type,
+        });
+      }
+
+      const activeFilter = params !== undefined ? params : context.state.filter;
+
       try {
         const result = await axiosInstance({
           url: `/submission`,
@@ -173,8 +194,8 @@ const submission = {
             page_size: context.state.table_options.page_size,
             search: context.state.table_options.search,
 
-            status: params?.status,
-            type: params?.type && params.type !== "ALL" ? params.type : undefined,
+            status: activeFilter?.status,
+            type: activeFilter?.type && activeFilter.type !== "ALL" ? activeFilter.type : undefined,
           },
         });
 
@@ -457,7 +478,7 @@ const submission = {
         const existingAttachments = Array.isArray(data.attachments) && data.attachments.length > 0
           ? data.attachments
           : (data.is_attachment && data.filepath_attachment
-            ? [{ id: null, filename: data.filepath_attachment, filepath: data.filepath_attachment }]
+            ? [{ id: null, is_legacy: true, filename: data.filepath_attachment, filepath: data.filepath_attachment }]
             : []);
 
         context.state.form = {
@@ -618,6 +639,37 @@ const submission = {
       }
     },
 
+    ReplaceStageVerifier: async (context, { submission_id, stage, verifier_id }) => {
+      context.commit("SET_IS_LOADING", {
+        key: "form",
+        value: true,
+      });
+
+      try {
+        const result = await axiosInstance({
+          url: `/submission/${submission_id}/replace-verifier`,
+          method: "PUT",
+          data: { stage, verifier_id },
+        });
+
+        toast.success(
+          result.data?.message || `Verifikator pengganti Tahap ${stage} berhasil ditetapkan`,
+          { description: "Notifikasi telah dikirim ke verifikator pengganti." }
+        );
+
+        return result.data?.data || true;
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Gagal menunjuk verifikator pengganti");
+
+        return null;
+      } finally {
+        context.commit("SET_IS_LOADING", {
+          key: "form",
+          value: false,
+        });
+      }
+    },
+
     Publish: async (context, submission_id) => {
       context.commit("SET_IS_LOADING", {
         key: "form",
@@ -630,6 +682,7 @@ const submission = {
           title: payload.title,
           type: payload.type,
           code: payload.code,
+          auto_number: Boolean(payload.auto_number),
           date: payload.date,
           users: payload.users || [],
           units: payload.units || [],

@@ -95,6 +95,8 @@ const refForm = ref(null)
 const leaderOptions = ref([])
 const loadingLeaders = ref(false)
 const leaderSearch = ref('')
+const selectedLeaderOption = ref(null)
+const lastFetchedKeyword = ref(null)
 
 const form = ref({
   name: '',
@@ -113,8 +115,21 @@ const formatUserOption = u => {
   }
 }
 
+watch(() => form.value.leader_id, newId => {
+  if (!newId) {
+    selectedLeaderOption.value = null
+    return
+  }
+  const found = leaderOptions.value.find(o => o.id === newId)
+  if (found) {
+    selectedLeaderOption.value = found
+  }
+})
+
 const fetchLeaders = async (keyword = '') => {
+  const normalizedKeyword = (keyword || '').trim()
   loadingLeaders.value = true
+  lastFetchedKeyword.value = normalizedKeyword
   try {
     const res = await axiosInstance({
       url: '/user',
@@ -122,14 +137,19 @@ const fetchLeaders = async (keyword = '') => {
       params: {
         page: 1,
         page_size: 30,
-        search: keyword || undefined,
+        search: normalizedKeyword || undefined,
       },
     })
     const rows = (res.data?.data || []).map(formatUserOption)
 
     // Pertahankan leader terpilih agar label tetap tampil walau tidak di halaman pencarian saat ini
-    if (props.unitData?.leader && !rows.some(r => r.id === props.unitData.leader.id)) {
-      rows.unshift(formatUserOption(props.unitData.leader))
+    const activeLeader = selectedLeaderOption.value
+      || (props.unitData?.leader && form.value.leader_id === (props.unitData.leader.id || props.unitData.leader.nip)
+        ? formatUserOption(props.unitData.leader)
+        : null)
+
+    if (activeLeader && !rows.some(r => r.id === activeLeader.id)) {
+      rows.unshift(activeLeader)
     }
 
     leaderOptions.value = rows
@@ -142,21 +162,37 @@ const fetchLeaders = async (keyword = '') => {
 
 watchDebounced(leaderSearch, val => {
   if (!props.isOpen) return
-  fetchLeaders(val)
+
+  const trimmed = (val || '').trim()
+  const activeOption = leaderOptions.value.find(o => o.id === form.value.leader_id) || selectedLeaderOption.value
+  if (activeOption && trimmed === activeOption.label) return
+  if (trimmed === lastFetchedKeyword.value) return
+
+  fetchLeaders(trimmed)
 }, { debounce: 350 })
 
 watch(() => props.isOpen, open => {
-  if (!open) return
+  if (!open) {
+    lastFetchedKeyword.value = null
+    return
+  }
 
   refForm.value?.resetValidation()
   leaderSearch.value = ''
 
   if (props.unitData) {
+    const leaderId = props.unitData.leader_id || props.unitData.leader?.id || null
+    selectedLeaderOption.value = props.unitData.leader ? formatUserOption(props.unitData.leader) : null
     form.value = {
       name: props.unitData.name || '',
-      leader_id: props.unitData.leader_id || props.unitData.leader?.id || null,
+      leader_id: leaderId,
+    }
+    if (selectedLeaderOption.value) {
+      leaderOptions.value = [selectedLeaderOption.value]
     }
   } else {
+    selectedLeaderOption.value = null
+    leaderOptions.value = []
     form.value = {
       name: '',
       leader_id: null,
