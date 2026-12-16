@@ -340,44 +340,19 @@ class VerificationRepository {
 
     const formattedRows = rows.map((r) => {
       const totalStages = r.total_stages || 3;
-      const stageDetails = Array.from({ length: totalStages }, (_, idx) => {
-        const st = idx + 1;
-        const v = r.verifications.find((x) => x.stage === st);
-        const cfg = stageConfigMap.get(st);
-        const needsReplacement = v?.status === "NEEDS_REPLACEMENT";
-        const candidates = needsReplacement
-          ? []
-          : (cfg?.verifiers || []).filter(
-              (u: any) => !r.creator_id || u.id !== r.creator_id
-            );
-        const assignedVerifier =
-          !needsReplacement &&
-          v?.verifier &&
-          (!r.creator_id || v.verifier.id !== r.creator_id)
-            ? v.verifier
-            : null;
-        const verifiersList = needsReplacement
-          ? []
-          : v?.status === "PENDING"
-          ? assignedVerifier && candidates.length === 0
-            ? [assignedVerifier]
-            : candidates.length > 0
-            ? candidates
-            : assignedVerifier
-            ? [assignedVerifier]
-            : []
-          : assignedVerifier
-          ? [assignedVerifier]
-          : candidates;
+      const verificationSteps = this.buildTrackingSteps(r, stageConfigs);
+      const stageDetails = verificationSteps.map((step) => {
+        const v = r.verifications.find((x) => x.stage === step.stage);
+        const verifiersList = step.verifiers || [];
 
         return {
-          stage: st,
-          stage_name: v?.stage_name || cfg?.name || `Tahap ${st}`,
+          stage: step.stage,
+          stage_name: step.name,
           status: v?.status || "PENDING",
-          needs_replacement: needsReplacement,
-          verifier: needsReplacement ? null : v?.verifier || null,
-          acted_by: v && !["PENDING", "NEEDS_REPLACEMENT"].includes(v.status) ? v.verifier : null,
-          acted_at: v && !["PENDING", "NEEDS_REPLACEMENT"].includes(v.status) ? v.acted_at || v.updated_at : null,
+          needs_replacement: step.needs_replacement,
+          verifier: step.needs_replacement ? null : v?.verifier || null,
+          acted_by: step.acted_by || null,
+          acted_at: step.acted_at || null,
           remarks: v?.remarks || null,
           candidate_verifiers: verifiersList.map((u: any) => ({
             id: u.id,
@@ -388,7 +363,9 @@ class VerificationRepository {
         };
       });
 
-      const currentStep = stageDetails.find((s) => s.stage === r.current_stage);
+      const currentStep = verificationSteps.find(
+        (s) => s.stage === r.current_stage
+      );
 
       return {
         id: r.id,
@@ -405,7 +382,7 @@ class VerificationRepository {
         created_at: r.created_at,
         stage_entered_at: r.updated_at,
         verifications: stageDetails,
-        verification_steps: this.buildTrackingSteps(r, stageConfigs),
+        verification_steps: verificationSteps,
       };
     });
 
@@ -452,7 +429,9 @@ class VerificationRepository {
     const currentStage = Number(submission.current_stage) || 1;
     const totalStages = Number(submission.total_stages) || 3;
 
-    return stageConfig.map((sc) => {
+    return stageConfig
+      .filter((sc) => sc.stage <= totalStages)
+      .map((sc) => {
       const v = verifications.find((x) => x.stage === sc.stage);
       let state = "PENDING";
 
