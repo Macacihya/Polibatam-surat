@@ -6,6 +6,7 @@ import {
   docxToHtml,
   htmlToDocx,
   normalizeStoredFilepath,
+  replaceNumberPlaceholders,
   resolvePublicDocxPath,
 } from "../../utils/docx-editor";
 import templateRepository from "../template/template.Repository";
@@ -650,6 +651,19 @@ class SubmissionController {
         if (fs.existsSync(tplPath)) {
           html = docxToHtml(tplPath, {
             title: submission.title?.toUpperCase() || "",
+          });
+        }
+      }
+
+      if (html) {
+        const publishedDoc = await prisma.tbl_document.findFirst({
+          where: { submission_id, is_deleted: false },
+          orderBy: { created_at: "desc" },
+          select: { code: true },
+        });
+        if (publishedDoc?.code) {
+          html = replaceNumberPlaceholders(html, publishedDoc.code, {
+            escapeHtml: true,
           });
         }
       }

@@ -3,7 +3,7 @@ import path from "path";
 import * as cheerio from "cheerio";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer-core";
-import { docxToHtml, resolvePublicDocxPath } from "./docx-editor";
+import { docxToHtml, replaceNumberPlaceholders, resolvePublicDocxPath } from "./docx-editor";
 
 const PUBLIC_ROOT = path.resolve(process.cwd(), "public");
 const PDF_DIR = path.join(PUBLIC_ROOT, "pdf");
@@ -243,6 +243,12 @@ export async function generateOfficialPdf(params: {
         code: params.code,
       });
     }
+  }
+
+  if (bodyHtml && params.code && params.code !== "-") {
+    bodyHtml = replaceNumberPlaceholders(bodyHtml, params.code, {
+      escapeHtml: true,
+    });
   }
 
   const safeName = (params.outputFilename || `DOC-${Date.now()}.pdf`).replace(

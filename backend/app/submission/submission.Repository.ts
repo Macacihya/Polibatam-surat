@@ -15,6 +15,7 @@ import { NUM_ALPHABET, USER_ROLE, isAdminUser, normalizeUserRole } from "../../c
 import { notifyUsersByEmail } from "../../utils/mailer";
 import { generateDocumentBarcode } from "../../utils/barcode";
 import { generateOfficialPdf } from "../../utils/pdf-generator";
+import { replaceNumberPlaceholders } from "../../utils/docx-editor";
 
 type PendingEmail = {
   userIds: string[];
@@ -1859,6 +1860,12 @@ class SubmissionRepository {
       ""
     ).trim();
 
+    const publishedEditorContent = submissionRelations.editor_content
+      ? replaceNumberPlaceholders(submissionRelations.editor_content, finalCode, {
+          escapeHtml: true,
+        })
+      : submissionRelations.editor_content;
+
     let finalFilepath = sourceFilepath;
     if (!sourceFilepath.toLowerCase().endsWith(".pdf")) {
       const escapeHtml = (v: string) =>
@@ -1869,7 +1876,7 @@ class SubmissionRepository {
           : "";
 
       const structuredHtml =
-        !submissionRelations.editor_content && !sourceFilepath
+        !publishedEditorContent && !sourceFilepath
           ? [
               toHtmlList("Menimbang", submissionRelations.list_consider),
               toHtmlList("Mengingat", submissionRelations.list_observe),
@@ -1885,7 +1892,7 @@ class SubmissionRepository {
         code: finalCode,
         type: resolvedType,
         dateText,
-        bodyHtml: submissionRelations.editor_content || structuredHtml,
+        bodyHtml: publishedEditorContent || structuredHtml,
         docxFilepath: sourceFilepath || null,
         signerName: signer.nama,
         signerNip: signer.nip,
@@ -1936,6 +1943,10 @@ class SubmissionRepository {
         where: { id: submission_id },
         data: {
           filepath: finalFilepath,
+          ...(publishedEditorContent !== null &&
+            publishedEditorContent !== undefined && {
+              editor_content: publishedEditorContent,
+            }),
           status: SubmissionStatus.PUBLISHED,
           published_at: new Date(),
         },
