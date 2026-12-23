@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import prisma from "../lib/prisma";
 import DashboardRepository from "../app/dashboard/dashboard.Repository";
 import { DocxTemplateService } from "../utils/docxtemplater";
+import { isAllowedCorsOrigin } from "../lib/server";
 import { USER_ROLE } from "../constants";
 
 describe("Low security findings regression tests", () => {
@@ -81,5 +82,14 @@ describe("Low security findings regression tests", () => {
         if (fs.existsSync(f)) fs.unlinkSync(f);
       }
     }
+  });
+
+  it("L3 allows only configured FRONTEND_URL origin(s) for CORS", () => {
+    const allowed = "https://sepakat.polibatam.ac.id/";
+    assert.equal(isAllowedCorsOrigin(undefined, allowed), true);
+    assert.equal(isAllowedCorsOrigin("https://sepakat.polibatam.ac.id", allowed), true);
+    assert.equal(isAllowedCorsOrigin("https://sepakat.polibatam.ac.id/", allowed), true);
+    assert.equal(isAllowedCorsOrigin("https://evil.example", allowed), false);
+    assert.equal(isAllowedCorsOrigin("http://localhost:5173", allowed), false);
   });
 });
