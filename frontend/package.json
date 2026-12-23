@@ -62,7 +62,7 @@
     "vuetify": "3.3.22",
     "vuex": "^4.1.0",
     "webfontloader": "^1.6.28",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@antfu/eslint-config-vue": "^0.43.1",
