@@ -201,7 +201,12 @@ class AuthController {
       const lowerUsername = (data.username || "").trim().toLowerCase();
       if (allowDummyLogin && dummyAccounts[lowerUsername]) {
         const dummy = dummyAccounts[lowerUsername];
-        const { role: _omitRole, is_admin: _omitAdmin, ...profileOnly } = dummy;
+        const {
+          role: _omitRole,
+          is_admin: _omitAdmin,
+          email: _omitEmail,
+          ...profileOnly
+        } = dummy;
         const user = await prisma.tbm_user.upsert({
           where: { nip: dummy.nip },
           update: profileOnly,

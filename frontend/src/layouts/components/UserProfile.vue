@@ -23,7 +23,7 @@
         color="primary"
         variant="tonal"
       >
-        <VImg :src="user?.photo || `https://ui-avatars.com/api/?name=${user?.nama}`" />
+        <VImg :src="user?.photo || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.nama || 'User')}`" />
 
         <!-- SECTION Menu -->
        

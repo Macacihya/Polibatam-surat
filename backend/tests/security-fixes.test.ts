@@ -11,6 +11,7 @@ import SubmissionController from "../app/submission/submission.Controller";
 import AuthController from "../app/auth/auth.Controller";
 import prisma from "../lib/prisma";
 import { polibatamInstance } from "../utils/axios";
+import { sanitizePdfHtml } from "../utils/pdf-generator";
 
 describe("Security & bug fixes regression checks", () => {
   it("sets exp claim on generated JWT tokens", () => {
@@ -171,5 +172,13 @@ describe("Security & bug fixes regression checks", () => {
       ENV.ALLOW_DUMMY_LOGIN = prevFlag;
       polibatamInstance.defaults.adapter = origAdapter;
     }
+  });
+
+  it("strips scripts, iframes, event handlers, and unsafe URLs from PDF HTML", () => {
+    const dirty =
+      '<p onclick="alert(1)">Halo</p><script>fetch("http://127.0.0.1")</script><iframe src="file:///etc/passwd"></iframe><img src="x" onerror="evil()"><a href="javascript:alert(1)">klik</a>';
+    const clean = sanitizePdfHtml(dirty);
+    assert.ok(clean.includes("Halo"));
+    assert.ok(!/<script|<iframe|onclick|onerror|javascript:|file:/i.test(clean));
   });
 });

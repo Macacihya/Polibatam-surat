@@ -3,9 +3,13 @@ import { isToday } from './helpers'
 export const avatarText = value => {
   if (!value)
     return ''
-  const nameArray = value.split(' ')
-  
-  return nameArray.map(word => word.charAt(0).toUpperCase()).join('')
+  const cleaned = String(value)
+    .replace(/\(.*?\)/g, '')
+    .replace(/^(dr|ir|prof|h|hj)\.?\s+/i, '')
+    .trim()
+  const words = cleaned.split(/\s+/).filter(Boolean)
+
+  return words.map(word => word.charAt(0).toUpperCase()).join('')
 }
 
 // TODO: Try to implement this: https://twitter.com/fireship_dev/status/1565424801216311297
@@ -44,3 +48,17 @@ export const formatDateToMonthShort = (value, toTimeForCurrentDay = true) => {
   return new Intl.DateTimeFormat('en-US', formatting).format(new Date(value))
 }
 export const prefixWithPlus = value => value > 0 ? `+${value}` : value
+
+export const formatPlainNote = (value, maxLength = 0) => {
+  const plain = String(value || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+  if (maxLength > 0 && plain.length > maxLength)
+    return `${plain.slice(0, maxLength)}...`
+
+  return plain
+}

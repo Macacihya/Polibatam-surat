@@ -4,6 +4,8 @@ import path from "path";
 import prisma from "../../lib/prisma";
 import { USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import { resolvePublicDocxPath } from "../../utils/docx-editor";
+import { generateDocumentBarcode } from "../../utils/barcode";
+import { generateOfficialPdf } from "../../utils/pdf-generator";
 
 import { DocumentSchema } from "./document.Schema";
 import moment from "moment";
@@ -356,6 +358,7 @@ class DocumentRepository {
     const document = await prisma.tbl_document.findFirst({
       where: { id, is_deleted: false },
       include: {
+        creator: true,
         users: { select: { user_id: true } },
         groups: {
           select: {
@@ -375,14 +378,52 @@ class DocumentRepository {
       return { status: "forbidden" as const };
     }
 
-    const targetPath = (document.pdf_filepath || document.filepath || "").trim();
+    let targetPath = (document.pdf_filepath || document.filepath || "").trim();
     if (!targetPath) {
       return { status: "file_missing" as const };
     }
 
-    const filePath = resolvePublicDocxPath(targetPath);
+    let filePath = resolvePublicDocxPath(targetPath);
     if (!fs.existsSync(filePath)) {
       return { status: "file_missing" as const };
+    }
+
+    if (path.extname(filePath).toLowerCase() === ".docx") {
+      const signer = document.creator || user;
+      const dateText = new Date(document.date || document.created_at || new Date()).toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      });
+      const barcode = await generateDocumentBarcode({
+        document_id: document.id,
+        nama: signer.nama,
+        nik: signer.nip,
+        judul_dokumen: document.name || document.code || "Dokumen",
+        nomor_surat: document.code || undefined,
+        tanggal_terbit: dateText,
+        tte_link: signer.tte_link,
+      });
+      const generatedPdf = await generateOfficialPdf({
+        outputFilename: `DOC-${document.id}-${Date.now()}.pdf`,
+        title: document.name || document.code || "Dokumen",
+        code: document.code || "-",
+        type: document.type || "SURAT_KEPUTUSAN",
+        dateText,
+        docxFilepath: targetPath,
+        signerName: signer.nama,
+        signerNip: signer.nip,
+        signerRole: signer.staff || normalizeUserRole(signer) || "Penandatangan",
+        tteLink: signer.tte_link,
+        qrDataUrl: barcode.qrDataUrl,
+        qrFilePath: barcode.qrFilePath,
+      });
+      await prisma.tbl_document.update({
+        where: { id: document.id },
+        data: { pdf_filepath: generatedPdf.pdfRelativePath },
+      });
+      targetPath = generatedPdf.pdfRelativePath;
+      filePath = generatedPdf.pdfFilePath;
     }
 
     const ext = path.extname(filePath) || ".pdf";

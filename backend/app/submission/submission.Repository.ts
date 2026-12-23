@@ -1801,9 +1801,11 @@ class SubmissionRepository {
 
     let finalFilepath = sourceFilepath;
     if (!sourceFilepath.toLowerCase().endsWith(".pdf")) {
+      const escapeHtml = (v: string) =>
+        v.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string));
       const toHtmlList = (label: string, val: Prisma.JsonValue | null | undefined) =>
         Array.isArray(val) && val.length > 0
-          ? `<p><strong>${label}:</strong></p><ol>${val.map((i) => `<li>${String(i)}</li>`).join("")}</ol>`
+          ? `<p><strong>${escapeHtml(label)}:</strong></p><ol>${val.map((i) => `<li>${escapeHtml(String(i))}</li>`).join("")}</ol>`
           : "";
 
       const structuredHtml =

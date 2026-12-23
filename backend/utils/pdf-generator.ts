@@ -23,6 +23,14 @@ function findBrowserExecutable(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
+export function sanitizePdfHtml(html: string): string {
+  return String(html || "")
+    .replace(/<(script|iframe|object|embed|link|meta|base|form)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|iframe|object|embed|link|meta|base|form)\b[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|file):[^"']*\2/gi, '$1=$2#$2');
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -255,7 +263,7 @@ export async function generateOfficialPdf(params: {
         code: params.code,
         type: params.type,
         dateText: params.dateText,
-        bodyHtml,
+        bodyHtml: sanitizePdfHtml(bodyHtml),
         signerName: params.signerName,
         signerNip: params.signerNip,
         signerRole: params.signerRole,
@@ -270,6 +278,15 @@ export async function generateOfficialPdf(params: {
       });
       try {
         const page = await browser.newPage();
+        await page.setJavaScriptEnabled(false);
+        await page.setRequestInterception(true);
+        page.on("request", (req) => {
+          const url = req.url();
+          if (url.startsWith("data:") || url === "about:blank") {
+            return req.continue();
+          }
+          return req.abort();
+        });
         await page.setContent(fullHtml, { waitUntil: "load" });
         await page.pdf({
           path: pdfFilePath,

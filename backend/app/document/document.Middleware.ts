@@ -70,6 +70,7 @@ class DocumentMiddleware {
         }
       }
 
+      delete req.body.pdf_filepath;
       const validate = DocumentSchema.parse(req.body);
 
       if (

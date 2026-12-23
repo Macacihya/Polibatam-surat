@@ -3,6 +3,7 @@ import path from "path";
 import PizZip from "pizzip";
 import { Prisma } from "@prisma/client";
 import prisma from "../../lib/prisma";
+import { ALLOWED_UPLOAD_EXTENSIONS } from "../../utils/multer";
 
 const PUBLIC_ROOT = path.resolve(process.cwd(), "public");
 const BACKUP_DIR = path.resolve(process.cwd(), "backups");
@@ -269,6 +270,11 @@ class BackupRepository {
       const relPosix = entry.name.slice("public/".length);
       if (!relPosix || relPosix.includes("..")) {
         throw new Error(`Path file tidak valid dalam arsip backup: ${entry.name}`);
+      }
+
+      const ext = path.extname(relPosix).toLowerCase();
+      if (relPosix !== "index.html" && !ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
+        continue;
       }
 
       const relOs = relPosix.split("/").join(path.sep);

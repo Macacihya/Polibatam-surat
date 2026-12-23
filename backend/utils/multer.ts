@@ -3,7 +3,7 @@ import path from "path";
 
 const FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
-const ALLOWED_EXTENSIONS = new Set([
+export const ALLOWED_UPLOAD_EXTENSIONS = new Set([
   ".pdf",
   ".doc",
   ".docx",
@@ -33,7 +33,7 @@ export const UploadDocument = multer({
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
+    if (!ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
       return cb(new Error(`Tipe berkas ${ext || "(tanpa ekstensi)"} tidak diizinkan.`));
     }
     cb(null, true);

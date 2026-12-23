@@ -17,10 +17,9 @@
               </h3>
               <p
                 class="text-body-1 mx-auto"
-                style="max-inline-size: 50rem;"
+                style="max-inline-size: 50rem; white-space: pre-line;"
               >
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-html="report?.note" />
+                {{ formatPlainNote(report?.note) }}
               </p>
               <p class="">
                 Total Pegawai : <strong>{{ report?.users?.length }}</strong>, 

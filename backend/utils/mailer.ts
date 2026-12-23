@@ -5,8 +5,21 @@ import prisma from "../lib/prisma";
 
 let cachedTransporter: Transporter | null = null;
 
+const escapeHtml = (value: string) =>
+  String(value ?? "").replace(/[&<>"']/g, (ch) => {
+    const map: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return map[ch];
+  });
+
 function getTransporter(): Transporter | null {
-  if (!ENV.SMTP_HOST || !ENV.SMTP_USER || !ENV.SMTP_PASS) {
+  const pass = ENV.SMTP_PASS.replace(/\s+/g, "");
+  if (!ENV.SMTP_HOST || !ENV.SMTP_USER || !pass) {
     return null;
   }
   if (!cachedTransporter) {
@@ -16,7 +29,7 @@ function getTransporter(): Transporter | null {
       secure: ENV.SMTP_SECURE,
       auth: {
         user: ENV.SMTP_USER,
-        pass: ENV.SMTP_PASS,
+        pass,
       },
     });
   }
@@ -100,13 +113,15 @@ export async function notifyUsersByEmail({
     .map((u) => u.email?.trim())
     .filter((e): e is string => Boolean(e && e.includes("@")));
 
+  const safeSubject = escapeHtml(subject);
+  const safeMessage = escapeHtml(message);
   const actionUrl = link ? `${ENV.FRONTEND_URL}${link}` : ENV.FRONTEND_URL;
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #1f2937;">
-      <h3 style="margin-bottom: 8px;">${subject}</h3>
-      <p style="margin-bottom: 16px;">${message}</p>
+      <h3 style="margin-bottom: 8px;">${safeSubject}</h3>
+      <p style="margin-bottom: 16px;">${safeMessage}</p>
       <p>
-        <a href="${actionUrl}" style="display:inline-block;padding:8px 16px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:4px;">
+        <a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:8px 16px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:4px;">
           Buka Sistem SEPAKAT Polibatam
         </a>
       </p>
