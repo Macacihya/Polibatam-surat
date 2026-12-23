@@ -772,7 +772,7 @@ const onChangeDocumentSource = newSource => {
 
 const handleDownloadDocx = () => {
   if (filepath.value) {
-    window.open(filepath.value, '_blank')
+    openRepositoryFile(filepath.value)
   } else {
     toast.info('Dokumen akan otomatis di-generate saat disimpan sebagai draf atau diajukan')
   }

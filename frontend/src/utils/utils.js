@@ -133,13 +133,25 @@ export const fetchRepositoryBlobUrl = async raw => {
   return URL.createObjectURL(response.data)
 }
 
+export const isSafeHttpUrl = raw => {
+  try {
+    const parsed = new URL(String(raw || '').trim())
+
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 export const openRepositoryFile = async raw => {
   if (!raw) return
   const str = String(raw).trim()
   if (!str) return
 
   if (IS_DEMO_MODE || !isRepositoryFile(str)) {
-    window.open(resolveRepositoryUrl(str), '_blank', 'noopener,noreferrer')
+    const resolved = resolveRepositoryUrl(str)
+    if (!isSafeHttpUrl(resolved)) return
+    window.open(resolved, '_blank', 'noopener,noreferrer')
 
     return
   }

@@ -41,10 +41,9 @@
                 </p>
                 <div>
                   <a
-                    :href="report?.filepath"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href="#"
                     class="d-flex gap-2 items-center text-body-1"
+                    @click.prevent="openRepositoryFile(report?.filepath)"
                   >
                     <VIcon icon="tabler-cloud-download" />
                     <span class="">Unduh Dokumen</span>
@@ -134,6 +133,7 @@
 
 <script setup>
 import { PerfectScrollbar } from 'vue3-perfect-scrollbar'
+import { openRepositoryFile } from '@/utils/utils'
 
 const props = defineProps({
   isOpen: {
