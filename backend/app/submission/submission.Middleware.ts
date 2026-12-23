@@ -69,12 +69,20 @@ class SubmissionMiddleware {
       };
 
       try {
-        await HandleFileUpload(req, "filepath");
-        await HandleFileUpload(req, "filepath_attachment");
-
         const files = (req.files || {}) as {
           [fieldName: string]: Express.Multer.File[];
         };
+        const uploadedFiles = new Set<string>();
+        for (const list of Object.values(files)) {
+          for (const f of list || []) {
+            if (f?.filename) uploadedFiles.add(f.filename);
+          }
+        }
+        res.locals.uploadedFiles = uploadedFiles;
+
+        await HandleFileUpload(req, "filepath");
+        await HandleFileUpload(req, "filepath_attachment");
+
         const multiFiles = [
           ...(files.filepath_attachment || []),
           ...(files.attachments || []),
@@ -184,11 +192,10 @@ class SubmissionMiddleware {
       )
         throw new Error("Users, groups, or units is required.");
 
-      switch (submission.status) {
-        case SUBMISSION_STATUS.REJECTED:
-          throw new Error("Status already rejected.");
-        case SUBMISSION_STATUS.PUBLISHED:
-          throw new Error("Status already published.");
+      if (submission.status !== SUBMISSION_STATUS.APPROVED) {
+        throw new Error(
+          `Pengajuan berstatus ${submission.status}. Hanya pengajuan yang sudah disetujui semua tahap (APPROVED) yang dapat diterbitkan.`
+        );
       }
 
       req.body = validate;

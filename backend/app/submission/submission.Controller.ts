@@ -9,10 +9,170 @@ import {
   resolvePublicDocxPath,
 } from "../../utils/docx-editor";
 import templateRepository from "../template/template.Repository";
-import { DraftDocumentSchema, ReplaceStageVerifierSchema } from "./submission.Schema";
+import { DraftDocumentSchema, ReplaceStageVerifierSchema, SubmissionStatus } from "./submission.Schema";
 import submissionRepository from "./submission.Repository";
 import { USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import prisma from "../../lib/prisma";
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function toSafePublicRelPath(raw: string): string | null {
+  const norm = normalizeStoredFilepath(raw).replace(/\\/g, "/");
+  if (
+    !norm ||
+    norm.includes("\0") ||
+    norm.split("/").some((p) => p === ".." || p.startsWith("."))
+  ) {
+    return null;
+  }
+  try {
+    resolvePublicDocxPath(norm);
+    return norm;
+  } catch {
+    return null;
+  }
+}
+
+async function isActiveTemplatePath(relPosix: string): Promise<boolean> {
+  const base = path.posix.basename(relPosix);
+  const candidates = Array.from(
+    new Set([relPosix, `/repository/${relPosix}`, ...(!relPosix.includes("/") ? [base] : [])])
+  );
+  const templates = await prisma.tbm_template.findMany({
+    where: {
+      is_deleted: false,
+      is_active: true,
+      OR: [
+        { filepath: { in: candidates } },
+        { filepath: { endsWith: `/repository/${relPosix}` } },
+      ],
+    },
+    select: { filepath: true },
+  });
+  return templates.some((t) => normalizeStoredFilepath(t.filepath) === relPosix);
+}
+
+async function isFileAllowedForUser({
+  rawPath,
+  user,
+  uploadedFiles,
+  existingSubmission,
+  allowActiveTemplate = false,
+}: {
+  rawPath: string;
+  user: any;
+  uploadedFiles?: Set<string>;
+  existingSubmission?: any;
+  allowActiveTemplate?: boolean;
+}): Promise<boolean> {
+  const relPosix = toSafePublicRelPath(rawPath);
+  if (!relPosix || !user?.id) return false;
+
+  const base = path.posix.basename(relPosix);
+  if (uploadedFiles?.has(relPosix) || uploadedFiles?.has(base)) {
+    return true;
+  }
+
+  if (existingSubmission) {
+    const existingSet = new Set(
+      [
+        existingSubmission.filepath,
+        existingSubmission.filepath_attachment,
+        ...(existingSubmission.attachments || []).map((a: any) => a.filepath),
+      ]
+        .filter(Boolean)
+        .map((p: string) => normalizeStoredFilepath(p))
+    );
+    if (existingSet.has(relPosix)) return true;
+  }
+
+  if (
+    !relPosix.includes("/") &&
+    new RegExp(`^draft-${escapeRegExp(user.id)}-\\d+\\.docx$`).test(base)
+  ) {
+    return true;
+  }
+
+  const candidates = Array.from(
+    new Set([relPosix, `/repository/${relPosix}`, ...(!relPosix.includes("/") ? [base] : [])])
+  );
+  const ownerSub = await prisma.tbl_submission.findFirst({
+    where: {
+      is_deleted: false,
+      OR: [
+        { filepath: { in: candidates } },
+        { filepath: { endsWith: `/repository/${relPosix}` } },
+        { filepath_attachment: { in: candidates } },
+        { filepath_attachment: { endsWith: `/repository/${relPosix}` } },
+        {
+          attachments: {
+            some: {
+              OR: [
+                { filepath: { in: candidates } },
+                { filepath: { endsWith: `/repository/${relPosix}` } },
+              ],
+            },
+          },
+        },
+      ],
+    },
+    select: { creator_id: true },
+  });
+  if (ownerSub) {
+    return ownerSub.creator_id === user.id;
+  }
+
+  if (allowActiveTemplate && (await isActiveTemplatePath(relPosix))) {
+    return true;
+  }
+
+  return false;
+}
+
+async function validateSubmissionBodyFiles({
+  body,
+  user,
+  uploadedFiles,
+  existingSubmission,
+}: {
+  body: any;
+  user: any;
+  uploadedFiles?: Set<string>;
+  existingSubmission?: any;
+}): Promise<boolean> {
+  if (body.filepath && String(body.filepath).trim()) {
+    const ok = await isFileAllowedForUser({
+      rawPath: String(body.filepath),
+      user,
+      uploadedFiles,
+      existingSubmission,
+      allowActiveTemplate: true,
+    });
+    if (!ok) return false;
+  }
+  if (body.filepath_attachment && String(body.filepath_attachment).trim()) {
+    const ok = await isFileAllowedForUser({
+      rawPath: String(body.filepath_attachment),
+      user,
+      uploadedFiles,
+      existingSubmission,
+    });
+    if (!ok) return false;
+  }
+  if (Array.isArray(body.attachments)) {
+    for (const att of body.attachments) {
+      if (!att?.filepath) continue;
+      const ok = await isFileAllowedForUser({
+        rawPath: String(att.filepath),
+        user,
+        uploadedFiles,
+        existingSubmission,
+      });
+      if (!ok) return false;
+    }
+  }
+  return true;
+}
 
 async function resolveBaseDocxPath(
   baseFilepath?: string,
@@ -87,6 +247,19 @@ class SubmissionController {
 
   async Create(req: Request, res: Response) {
     try {
+      const user = req.cookies.user;
+      const filesOk = await validateSubmissionBodyFiles({
+        body: req.body,
+        user,
+        uploadedFiles: res.locals?.uploadedFiles,
+      });
+      if (!filesOk) {
+        return Forbidden({
+          res,
+          message: "Berkas atau lampiran bukan milik Anda dan tidak dapat digunakan.",
+        });
+      }
+
       if (req.body.editor_content && !req.body.filepath) {
         const baseDocxPath = await resolveBaseDocxPath(
           undefined,
@@ -95,12 +268,13 @@ class SubmissionController {
         req.body.filepath = htmlToDocx({
           html: req.body.editor_content,
           baseDocxPath,
+          outputFileName: `draft-${user?.id}-${Date.now()}.docx`,
         });
       }
 
       const submission = await submissionRepository.Store({
         data: req.body,
-        creator: req.cookies.user,
+        creator: user,
       });
 
       return Ok({ res, data: submission });
@@ -129,6 +303,38 @@ class SubmissionController {
             : "Pengajuan yang sedang diproses atau sudah disetujui tidak dapat diubah."
         );
       }
+      if (
+        !["DRAFT", "POSTED"].includes(req.body.status) ||
+        (["APPROVED", "PUBLISHED"].includes(existing.status) && !isAdminOrTu)
+      ) {
+        return Forbidden({
+          res,
+          message: "Transisi status pengajuan tidak diizinkan.",
+        });
+      }
+      if (
+        existing.status === SubmissionStatus.POSTED &&
+        req.body.status === SubmissionStatus.DRAFT &&
+        !isAdminOrTu
+      ) {
+        return Forbidden({
+          res,
+          message: "Pengajuan yang sudah diajukan tidak dapat dikembalikan ke draf.",
+        });
+      }
+
+      const filesOk = await validateSubmissionBodyFiles({
+        body: req.body,
+        user,
+        uploadedFiles: res.locals?.uploadedFiles,
+        existingSubmission: existing,
+      });
+      if (!filesOk) {
+        return Forbidden({
+          res,
+          message: "Berkas atau lampiran bukan milik Anda dan tidak dapat digunakan.",
+        });
+      }
 
       if (req.body.editor_content) {
         const existingNorm = normalizeStoredFilepath(req.body.filepath);
@@ -139,13 +345,14 @@ class SubmissionController {
         req.body.filepath = htmlToDocx({
           html: req.body.editor_content,
           baseDocxPath,
+          outputFileName: `draft-${user?.id}-${Date.now()}.docx`,
         });
       }
 
       const submission = await submissionRepository.Update({
         submission_id,
         data: req.body,
-        modifier: req.cookies.user,
+        modifier: user,
       });
 
       return Ok({ res, data: submission });
@@ -298,6 +505,7 @@ class SubmissionController {
 
   async SaveDraftDocument(req: Request, res: Response) {
     try {
+      const user = req.cookies.user;
       if (req.file) {
         const ext = path.extname(req.file.originalname).toLowerCase();
         if (ext !== ".docx") {
@@ -305,11 +513,14 @@ class SubmissionController {
           throw new Error("Hanya berkas berformat .docx yang didukung.");
         }
 
-        const html = docxToHtml(req.file.path);
+        const ownedName = `draft-${user?.id}-${Date.now()}.docx`;
+        const ownedPath = resolvePublicDocxPath(ownedName);
+        fs.renameSync(req.file.path, ownedPath);
+        const html = docxToHtml(ownedPath);
         return Ok({
           res,
           data: {
-            filepath: req.file.filename,
+            filepath: ownedName,
             html,
             document_source: "UPLOAD",
           },
@@ -318,39 +529,71 @@ class SubmissionController {
       }
 
       const parsed = DraftDocumentSchema.parse(req.body);
-      const baseDocxPath = await resolveBaseDocxPath(
-        parsed.base_filepath || parsed.existing_filepath,
-        parsed.template_id
-      );
-
-      const user = req.cookies.user;
       const role = normalizeUserRole(user);
       const isAdminOrTu =
         isAdminUser(user) || role === USER_ROLE.STAFF_TU;
 
+      if (parsed.base_filepath) {
+        const baseAllowed = await isFileAllowedForUser({
+          rawPath: parsed.base_filepath,
+          user,
+          allowActiveTemplate: true,
+        });
+        if (!baseAllowed) {
+          return Forbidden({
+            res,
+            message: "Anda tidak memiliki izin untuk menggunakan berkas dasar tersebut.",
+          });
+        }
+      }
+
       const existingNorm = normalizeStoredFilepath(parsed.existing_filepath);
       let outputFileName: string | undefined;
-      if (existingNorm && path.basename(existingNorm).startsWith("draft-")) {
+      if (existingNorm) {
         const candidateName = path.basename(existingNorm);
-        const ownerSubmission = await prisma.tbl_submission.findFirst({
-          where: {
-            is_deleted: false,
-            filepath: { endsWith: candidateName },
-          },
-          select: { creator_id: true },
-        });
-        if (ownerSubmission) {
-          if (!isAdminOrTu && ownerSubmission.creator_id !== user?.id) {
+        if (candidateName.startsWith("draft-")) {
+          const ownerSubmission = await prisma.tbl_submission.findFirst({
+            where: {
+              is_deleted: false,
+              filepath: { endsWith: candidateName },
+            },
+            select: { creator_id: true },
+          });
+          if (ownerSubmission) {
+            if (!isAdminOrTu && ownerSubmission.creator_id !== user?.id) {
+              return Forbidden({
+                res,
+                message: "Anda tidak memiliki izin untuk menimpa draf milik pengguna lain.",
+              });
+            }
+            outputFileName = candidateName;
+          } else if (candidateName.startsWith(`draft-${user?.id}-`)) {
+            outputFileName = candidateName;
+          } else if (!isAdminOrTu) {
             return Forbidden({
               res,
               message: "Anda tidak memiliki izin untuk menimpa draf milik pengguna lain.",
             });
           }
-          outputFileName = candidateName;
-        } else if (candidateName.startsWith(`draft-${user?.id}-`)) {
-          outputFileName = candidateName;
+        } else {
+          const existingAllowed = await isFileAllowedForUser({
+            rawPath: parsed.existing_filepath!,
+            user,
+            allowActiveTemplate: true,
+          });
+          if (!existingAllowed) {
+            return Forbidden({
+              res,
+              message: "Anda tidak memiliki izin untuk menggunakan berkas tersebut.",
+            });
+          }
         }
       }
+
+      const baseDocxPath = await resolveBaseDocxPath(
+        parsed.base_filepath || parsed.existing_filepath,
+        parsed.template_id
+      );
 
       const fileName = htmlToDocx({
         html: parsed.html,
