@@ -149,10 +149,50 @@ class DashboardRepository {
     });
   }
 
+  private buildSubmissionAccessWhere(
+    user?: tbm_user
+  ): Prisma.tbl_submissionWhereInput {
+    if (!user?.id) return { id: "__none__" };
+    if (isAdminUser(user)) return {};
+
+    const taggedOR: Prisma.tbl_submissionWhereInput[] = [
+      { users: { some: { user_id: user.id } } },
+      {
+        groups: {
+          some: {
+            group: {
+              users: { some: { user_id: user.id } },
+            },
+          },
+        },
+      },
+      ...(user.unit?.trim()
+        ? [{ units: { some: { unit_name: user.unit } } }]
+        : []),
+    ];
+
+    return {
+      OR: [
+        { creator_id: user.id },
+        {
+          AND: [
+            { status: { not: "DRAFT" } },
+            { verifications: { some: { verifier_id: user.id } } },
+          ],
+        },
+        {
+          AND: [{ status: { not: "DRAFT" } }, { OR: taggedOR }],
+        },
+      ],
+    };
+  }
+
   async fetchSubmissionByStatusBarChart({
     year = new Date().getFullYear(),
+    user,
   }: {
     year?: number;
+    user?: tbm_user;
   }) {
     return await prisma.$transaction(async (tx) => {
       this.validateYear(year);
@@ -164,6 +204,7 @@ class DashboardRepository {
             gte: getFirstDayOfYear(year.toString()),
             lte: getLastDayOfYear(year.toString()),
           },
+          ...this.buildSubmissionAccessWhere(user),
         },
       });
 
@@ -201,6 +242,7 @@ class DashboardRepository {
   }
 
   async fetchSubmissionByStatusDonutChart({
+    user,
     ...params
   }: {
     type: "RANGE" | "MONTH" | "YEAR";
@@ -208,6 +250,7 @@ class DashboardRepository {
     range?: string;
     month?: string;
     year?: number;
+    user?: tbm_user;
   }) {
     return await prisma.$transaction(async (tx) => {
       const submissions = await tx.tbl_submission.findMany({
@@ -217,6 +260,7 @@ class DashboardRepository {
             ...params,
             by: "created_at",
           }),
+          ...this.buildSubmissionAccessWhere(user),
         },
       });
 

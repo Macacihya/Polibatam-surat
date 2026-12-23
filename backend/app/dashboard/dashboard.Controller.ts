@@ -27,6 +27,7 @@ class DashboardController {
 
       const result = await DashboardRepository.fetchSubmissionByStatusBarChart({
         year: year ? Number(year) : undefined,
+        user: req.cookies.user,
       });
 
       return Ok({
@@ -52,6 +53,7 @@ class DashboardController {
           range: range ? (range as any) : undefined,
           month: month ? String(month) : undefined,
           year: year ? Number(year) : undefined,
+          user: req.cookies.user,
         });
 
       return Ok({
