@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import prisma from "../lib/prisma";
 import DashboardRepository from "../app/dashboard/dashboard.Repository";
+import { DocxTemplateService } from "../utils/docxtemplater";
 import { USER_ROLE } from "../constants";
 
 describe("Low security findings regression tests", () => {
@@ -42,6 +45,41 @@ describe("Low security findings regression tests", () => {
       assert.equal(capturedWheres[3].OR, undefined, "donut chart stays unscoped for ADMIN");
     } finally {
       (prisma as any).$transaction = origTx;
+    }
+  });
+
+  it("L2 includes submissionId in generated SK .docx filenames to prevent overwrites", async () => {
+    const publicDir = path.resolve(process.cwd(), "public");
+    const created: string[] = [];
+    try {
+      const f1 = await DocxTemplateService.submissionApproved({
+        title: "SK Sama",
+        list_consider: [],
+        list_observe: [],
+        list_decide: [],
+        date: "23 Desember 2026",
+        submissionId: "sub-alpha",
+      });
+      created.push(path.join(publicDir, f1));
+      const f2 = await DocxTemplateService.submissionApproved({
+        title: "SK Sama",
+        list_consider: [],
+        list_observe: [],
+        list_decide: [],
+        date: "23 Desember 2026",
+        submissionId: "sub-beta",
+      });
+      created.push(path.join(publicDir, f2));
+
+      assert.notEqual(f1, f2);
+      assert.match(f1, /sub-alpha\.docx$/);
+      assert.match(f2, /sub-beta\.docx$/);
+      assert.equal(fs.existsSync(created[0]), true);
+      assert.equal(fs.existsSync(created[1]), true);
+    } finally {
+      for (const f of created) {
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      }
     }
   });
 });

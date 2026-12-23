@@ -1134,6 +1134,7 @@ class SubmissionRepository {
               list_observe: list_observe,
               list_decide: list_decide,
               date: moment(submission.pickup_plan).format("DD MMMM YYYY"),
+              submissionId: submission.id,
             });
 
             if (!filepath) throw new Error("Gagal membuat surat keputusan");
@@ -1574,6 +1575,7 @@ class SubmissionRepository {
           list_observe,
           list_decide,
           date: moment(submission.pickup_plan).format("DD MMMM YYYY"),
+          submissionId: submission.id,
         });
 
         if (!finalFilepath) throw new Error("Gagal membuat borang surat keputusan");
