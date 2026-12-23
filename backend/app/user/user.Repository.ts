@@ -6,6 +6,27 @@ import { polibatamInstance } from "../../utils/axios";
 import { USER_ROLE, USER_ROLES, normalizeUserRole } from "../../constants";
 import { normalizeStoredFilepath } from "../../utils/docx-editor";
 
+export const PUBLIC_USER_SELECT = {
+  id: true,
+  nip: true,
+  nama: true,
+  unit: true,
+  staff: true,
+} as const;
+
+export function pickPublicUser<T extends Record<string, any> | null | undefined>(
+  u: T
+) {
+  if (!u) return u;
+  return {
+    id: u.id,
+    nip: u.nip,
+    nama: u.nama,
+    unit: u.unit,
+    staff: u.staff,
+  };
+}
+
 class UserRepository {
   async fetchAdmins() {
     return await prisma.tbm_user
@@ -84,11 +105,13 @@ class UserRepository {
     page = 1,
     page_size = 10,
     is_active,
+    publicOnly = false,
   }: {
     search?: string;
     page?: number;
     page_size?: number;
     is_active?: boolean;
+    publicOnly?: boolean;
   }) {
     return await prisma.$transaction(async (tx) => {
       const where: Prisma.tbm_userWhereInput = {
@@ -98,13 +121,16 @@ class UserRepository {
           OR: [
             { nip: { contains: search, mode: "insensitive" } },
             { nama: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
+            ...(!publicOnly
+              ? [{ email: { contains: search, mode: "insensitive" as const } }]
+              : []),
           ],
         }),
       };
 
       const results = await tx.tbm_user.findMany({
         where,
+        ...(publicOnly && { select: PUBLIC_USER_SELECT }),
         orderBy: { nama: "asc" },
         take: page_size,
         skip: (page - 1) * page_size,

@@ -3,11 +3,11 @@ import { ErrorResponse, Ok } from "../../utils/api-response";
 import { polibatamInstance } from "../../utils/axios";
 
 import { PolibatamPegawai } from "../../types";
-import UserRepository from "./user.Repository";
+import UserRepository, { pickPublicUser } from "./user.Repository";
 import { tbm_user } from "@prisma/client";
 import { PolibatamAct } from "../../lib/polibatam";
 import verificationRepository from "../verification/verification.Repository";
-import { normalizeUserRole } from "../../constants";
+import { isAdminUser, normalizeUserRole } from "../../constants";
 
 class UserController {
   async GenerateUser(req: Request, res: Response) {
@@ -89,6 +89,7 @@ class UserController {
 
         page: page ? Number(page) : 1,
         page_size: page_size ? Number(page_size) : 10,
+        publicOnly: !isAdminUser(req.cookies?.user),
       });
 
       return Ok({ res, data: result.data, pagination: result.pagination });
@@ -176,10 +177,15 @@ class UserController {
   async GetUserByNIP(req: Request, res: Response) {
     try {
       const { id: NIP } = req.params;
+      const actor = req.cookies?.user;
 
       const result = await UserRepository.FetchUserByNIP(NIP);
+      const safeResult =
+        !result || isAdminUser(actor) || result.id === actor?.id
+          ? result
+          : pickPublicUser(result);
 
-      return Ok({ res, data: result });
+      return Ok({ res, data: safeResult });
     } catch (error) {
       return ErrorResponse({ res, error });
     }

@@ -6,6 +6,7 @@ import { USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import { resolvePublicDocxPath } from "../../utils/docx-editor";
 import { generateDocumentBarcode } from "../../utils/barcode";
 import { generateOfficialPdf } from "../../utils/pdf-generator";
+import { pickPublicUser } from "../user/user.Repository";
 
 import { DocumentSchema } from "./document.Schema";
 import moment from "moment";
@@ -291,6 +292,32 @@ class DocumentRepository {
     const authorized = await this.canAccessDocument(document, user);
     if (!authorized) {
       return { status: "forbidden" as const, data: null };
+    }
+
+    if (!isAdminUser(user)) {
+      return {
+        status: "ok" as const,
+        data: {
+          ...document,
+          unique_users: (document.unique_users || []).map((u) => pickPublicUser(u)),
+          users: (document.users || []).map((du: any) => ({
+            ...du,
+            user: pickPublicUser(du.user),
+          })),
+          groups: (document.groups || []).map((dg: any) => ({
+            ...dg,
+            group: dg.group
+              ? {
+                  ...dg.group,
+                  users: (dg.group.users || []).map((gu: any) => ({
+                    ...gu,
+                    user: pickPublicUser(gu.user),
+                  })),
+                }
+              : dg.group,
+          })),
+        },
+      };
     }
 
     return { status: "ok" as const, data: document };
