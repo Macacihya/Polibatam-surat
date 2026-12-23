@@ -4,6 +4,8 @@ import prisma from "../lib/prisma";
 import UserController from "../app/user/user.Controller";
 import UserRepository from "../app/user/user.Repository";
 import DocumentRepository from "../app/document/document.Repository";
+import { ErrorResponse } from "../utils/api-response";
+import { z } from "zod";
 import { USER_ROLE } from "../constants";
 
 function makeRes() {
@@ -84,5 +86,29 @@ describe("Medium security findings regression tests", () => {
       (DocumentRepository as any).fetchById = origDocFetchById;
       (DocumentRepository as any).canAccessDocument = origCanAccess;
     }
+  });
+
+  it("M2 ErrorResponse omits raw error objects and preserves clear validation/business messages", () => {
+    const rBiz = makeRes();
+    ErrorResponse({ res: rBiz.res, error: new Error("Catatan wajib diisi.") });
+    assert.equal(rBiz.out.statusCode, 400);
+    assert.equal(rBiz.out.body.message, "Catatan wajib diisi.");
+    assert.equal(rBiz.out.body.data, undefined);
+
+    const parsed = z.object({ title: z.string().min(1, "Judul wajib diisi") }).safeParse({ title: "" });
+    assert.equal(parsed.success, false);
+    const rZod = makeRes();
+    ErrorResponse({ res: rZod.res, error: parsed.error });
+    assert.equal(rZod.out.statusCode, 400);
+    assert.equal(rZod.out.body.message, "Judul wajib diisi");
+    assert.equal(rZod.out.body.data, undefined);
+
+    const prismaErr = new Error("SELECT * FROM secret_table failed");
+    prismaErr.name = "PrismaClientKnownRequestError";
+    const rPrisma = makeRes();
+    ErrorResponse({ res: rPrisma.res, error: prismaErr });
+    assert.equal(rPrisma.out.statusCode, 400);
+    assert.equal(rPrisma.out.body.data, undefined);
+    assert.doesNotMatch(rPrisma.out.body.message, /secret_table/i);
   });
 });
