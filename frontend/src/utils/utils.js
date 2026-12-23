@@ -79,6 +79,8 @@ export const isStaffTU = (user = getCurrentUser()) => getUserRole(user || getCur
 
 export const isPimpinan = (user = getCurrentUser()) => getUserRole(user || getCurrentUser()) === USER_ROLE.PIMPINAN
 
+export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
+
 export const getBackendOrigin = () => {
   const base = import.meta.env.VITE_API_BASE_URL || ''
 
@@ -89,7 +91,12 @@ export const resolveRepositoryUrl = raw => {
   if (!raw) return ''
   const str = String(raw).trim()
   if (!str) return ''
-  if (/^https?:\/\//i.test(str)) return str
+  if (/^(https?:|data:|blob:)/i.test(str)) return str
+  if (IS_DEMO_MODE) {
+    const label = encodeURIComponent(str.split('/').pop() || 'Pratinjau Berkas Demo')
+
+    return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="84"><rect width="100%25" height="100%25" fill="%23f8fafc" stroke="%2394a3b8"/><text x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="12" fill="%230f172a">${label}</text></svg>`
+  }
   const clean = str.replace(/^\/?(repository\/|public\/)?/, '')
 
   return `${getBackendOrigin()}/repository/${clean}`
