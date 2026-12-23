@@ -1,9 +1,14 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import PizZip from "pizzip";
 import prisma from "../lib/prisma";
 import UserController from "../app/user/user.Controller";
 import UserRepository from "../app/user/user.Repository";
 import DocumentRepository from "../app/document/document.Repository";
+import BackupRepository from "../app/backup/backup.Repository";
 import { ErrorResponse } from "../utils/api-response";
 import { z } from "zod";
 import { USER_ROLE } from "../constants";
@@ -110,5 +115,93 @@ describe("Medium security findings regression tests", () => {
     assert.equal(rPrisma.out.statusCode, 400);
     assert.equal(rPrisma.out.body.data, undefined);
     assert.doesNotMatch(rPrisma.out.body.message, /secret_table/i);
+  });
+
+  it("M5 enforces backup restore limits and validates data before writing while allowing valid real backup", async () => {
+    const tmpPub = fs.mkdtempSync(path.join(os.tmpdir(), "sepakat-restore-test-"));
+    const makeZip = (files: Record<string, string>) => {
+      const z = new PizZip();
+      for (const [k, v] of Object.entries(files)) z.file(k, v);
+      return z.generate({ type: "nodebuffer" }) as Buffer;
+    };
+    const fakePrisma = {
+      $transaction: async (cb: any) =>
+        cb(
+          new Proxy(
+            { $executeRawUnsafe: async () => {} },
+            {
+              get(target, prop) {
+                if (prop in target) return (target as any)[prop];
+                return {
+                  findUnique: async () => null,
+                  findFirst: async () => null,
+                  create: async () => ({}),
+                  update: async () => ({}),
+                };
+              },
+            }
+          )
+        ),
+    };
+
+    try {
+      // Unknown table rejected before DB transaction
+      await assert.rejects(
+        () =>
+          BackupRepository.restoreBackup(
+            makeZip({ "database.json": JSON.stringify({ tables: { evil_table: [{}] } }) }),
+            { prismaClient: fakePrisma, publicRoot: tmpPub }
+          ),
+        /tidak dikenal/i
+      );
+
+      // Too many entries rejected
+      const many: Record<string, string> = { "database.json": JSON.stringify({ tables: {} }) };
+      for (let i = 0; i < 6; i++) many[`public/f${i}.txt`] = "ok";
+      await assert.rejects(
+        () =>
+          BackupRepository.restoreBackup(makeZip(many), {
+            prismaClient: fakePrisma,
+            publicRoot: tmpPub,
+            limits: { maxEntries: 5 },
+          }),
+        /terlalu banyak file/i
+      );
+
+      // Uncompressed byte cap rejected
+      await assert.rejects(
+        () =>
+          BackupRepository.restoreBackup(
+            makeZip({
+              "database.json": JSON.stringify({ tables: {} }),
+              "public/big.txt": "A".repeat(200),
+            }),
+            {
+              prismaClient: fakePrisma,
+              publicRoot: tmpPub,
+              limits: { maxUncompressedBytes: 100 },
+            }
+          ),
+        /batas maksimum/i
+      );
+
+      // Real backup passes validation & restores files cleanly into temp publicRoot
+      const realBackupPath = path.resolve(
+        process.cwd(),
+        "backups",
+        "backup-polibatam-surat-2026-12-15_04-28-27.zip"
+      );
+      if (fs.existsSync(realBackupPath)) {
+        const res = await BackupRepository.restoreBackup(fs.readFileSync(realBackupPath), {
+          prismaClient: fakePrisma,
+          publicRoot: tmpPub,
+        });
+        assert.equal(res.restored_tables.tbm_user, 8);
+        assert.equal(res.restored_tables.tbl_submission, 17);
+        assert.ok(res.files_restored >= 1);
+      }
+    } finally {
+      fs.rmSync(tmpPub, { recursive: true, force: true });
+    }
   });
 });

@@ -8,6 +8,19 @@ import { ALLOWED_UPLOAD_EXTENSIONS } from "../../utils/multer";
 const PUBLIC_ROOT = path.resolve(process.cwd(), "public");
 const BACKUP_DIR = path.resolve(process.cwd(), "backups");
 
+export const MAX_BACKUP_ENTRIES = 5000;
+export const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024; // 50MB per extracted file
+export const MAX_BACKUP_UNCOMPRESSED_BYTES = 500 * 1024 * 1024; // 500MB total extracted
+export const MAX_BACKUP_ROWS_PER_TABLE = 100000;
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MODEL_SCALAR_FIELDS = new Map<string, Set<string>>(
+  Prisma.dmmf.datamodel.models.map((m) => [
+    m.name,
+    new Set(m.fields.filter((f) => f.kind !== "object").map((f) => f.name)),
+  ])
+);
+
 type TableConfig = {
   name: keyof typeof prisma;
   dateFields?: string[];
@@ -85,7 +98,17 @@ function collectPublicFiles(dir: string, baseDir: string, out: string[] = []): s
 }
 
 function sanitizeRowForPrisma(row: Record<string, any>, cfg: TableConfig) {
-  const out: Record<string, any> = { ...row };
+  const allowedFields = MODEL_SCALAR_FIELDS.get(String(cfg.name));
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (FORBIDDEN_KEYS.has(k)) {
+      throw new Error(`Kolom tidak valid "${k}" pada tabel ${String(cfg.name)}.`);
+    }
+    if (allowedFields && !allowedFields.has(k)) {
+      continue;
+    }
+    out[k] = v;
+  }
   for (const field of cfg.dateFields || []) {
     if (out[field] !== null && out[field] !== undefined && out[field] !== "") {
       const parsed = new Date(out[field]);
@@ -168,7 +191,17 @@ class BackupRepository {
     };
   }
 
-  async restoreBackup(zipBuffer: Buffer) {
+  async restoreBackup(
+    zipBuffer: Buffer,
+    options: { prismaClient?: any; publicRoot?: string; limits?: { maxEntries?: number; maxFileBytes?: number; maxUncompressedBytes?: number; maxRowsPerTable?: number } } = {}
+  ) {
+    const db = options.prismaClient || prisma;
+    const publicRoot = path.resolve(options.publicRoot || PUBLIC_ROOT);
+    const maxEntries = options.limits?.maxEntries ?? MAX_BACKUP_ENTRIES;
+    const maxFileBytes = options.limits?.maxFileBytes ?? MAX_BACKUP_FILE_BYTES;
+    const maxUncompressedBytes = options.limits?.maxUncompressedBytes ?? MAX_BACKUP_UNCOMPRESSED_BYTES;
+    const maxRowsPerTable = options.limits?.maxRowsPerTable ?? MAX_BACKUP_ROWS_PER_TABLE;
+
     let zip: PizZip;
     try {
       zip = new PizZip(zipBuffer);
@@ -176,40 +209,128 @@ class BackupRepository {
       throw new Error("File backup bukan arsip .zip yang valid.");
     }
 
+    const allEntries = Object.values(zip.files).filter((e) => !e.dir);
+    if (allEntries.length > maxEntries) {
+      throw new Error(`Arsip backup memiliki terlalu banyak file (${allEntries.length} > ${maxEntries}).`);
+    }
+
     const dbEntry = zip.file("database.json");
     if (!dbEntry) {
       throw new Error("Arsip backup tidak valid: database.json tidak ditemukan.");
     }
 
+    // Check actual decompressed size of database.json and every public/ file before touching DB
+    let totalUncompressedBytes = 0;
+    const dbBuf = dbEntry.asNodeBuffer();
+    if (dbBuf.length > maxFileBytes) {
+      throw new Error("Ukuran database.json melebihi batas maksimum.");
+    }
+    totalUncompressedBytes += dbBuf.length;
+    if (totalUncompressedBytes > maxUncompressedBytes) {
+      throw new Error("Total ukuran hasil ekstrak backup melebihi batas maksimum.");
+    }
+
     let parsed: { tables?: Record<string, any[]> };
     try {
-      parsed = JSON.parse(dbEntry.asText());
+      parsed = JSON.parse(dbBuf.toString("utf8"));
     } catch {
       throw new Error("Isi database.json pada arsip backup tidak valid.");
     }
 
     const tables = parsed?.tables;
-    if (!tables || typeof tables !== "object") {
+    if (!tables || typeof tables !== "object" || Array.isArray(tables)) {
       throw new Error("Struktur data tabel pada database.json tidak valid.");
     }
 
+    const allowedTables = new Set(TABLE_ORDER.map((c) => String(c.name)));
+    for (const key of Object.keys(tables)) {
+      if (FORBIDDEN_KEYS.has(key) || !allowedTables.has(key)) {
+        throw new Error(`Tabel tidak dikenal dalam backup: ${key}`);
+      }
+      const rows = tables[key];
+      if (!Array.isArray(rows)) {
+        throw new Error(`Data tabel ${key} harus berupa array.`);
+      }
+      if (rows.length > maxRowsPerTable) {
+        throw new Error(`Jumlah baris tabel ${key} melebihi batas maksimum (${maxRowsPerTable}).`);
+      }
+      for (const r of rows) {
+        if (!r || typeof r !== "object" || Array.isArray(r)) {
+          throw new Error(`Baris tidak valid pada tabel ${key}.`);
+        }
+        for (const rk of Object.keys(r)) {
+          if (FORBIDDEN_KEYS.has(rk)) {
+            throw new Error(`Kolom tidak valid "${rk}" pada tabel ${key}.`);
+          }
+        }
+      }
+    }
+
+    // Pre-validate and collect public/ entries before starting DB writes
+    const filesToWrite: { targetPath: string; buffer: Buffer }[] = [];
+    for (const entry of allEntries) {
+      if (!entry.name.startsWith("public/")) continue;
+      const relPosix = entry.name.slice("public/".length).replace(/\\/g, "/");
+      if (
+        !relPosix ||
+        relPosix.includes("\0") ||
+        relPosix.split("/").some((p) => p === "..")
+      ) {
+        throw new Error(`Path file tidak valid dalam arsip backup: ${entry.name}`);
+      }
+      // Skip dotfiles (e.g. .gitignore, .DS_Store) present in existing backups without aborting restore
+      if (relPosix.split("/").some((p) => p.startsWith("."))) {
+        continue;
+      }
+
+      const ext = path.extname(relPosix).toLowerCase();
+      if (relPosix !== "index.html" && !ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
+        continue;
+      }
+
+      const relOs = relPosix.split("/").join(path.sep);
+      const targetPath = path.resolve(publicRoot, relOs);
+      if (!targetPath.startsWith(publicRoot + path.sep)) {
+        throw new Error(`Akses path file backup ditolak: ${entry.name}`);
+      }
+
+      const entryBuf = entry.asNodeBuffer();
+      if (entryBuf.length > maxFileBytes) {
+        throw new Error(`Ukuran file ${entry.name} melebihi batas maksimum.`);
+      }
+      totalUncompressedBytes += entryBuf.length;
+      if (totalUncompressedBytes > maxUncompressedBytes) {
+        throw new Error("Total ukuran hasil ekstrak backup melebihi batas maksimum.");
+      }
+
+      filesToWrite.push({ targetPath, buffer: entryBuf });
+    }
+
+    // Pre-sanitize all table rows before DB transaction
+    const preparedTables = TABLE_ORDER.map((cfg) => {
+      const tableName = String(cfg.name);
+      const rows = Array.isArray(tables[tableName]) ? tables[tableName] : [];
+      return {
+        cfg,
+        tableName,
+        rows: rows.map((rawRow) => sanitizeRowForPrisma(rawRow, cfg)),
+      };
+    });
+
     const restoredCounts: Record<string, number> = {};
 
-    await prisma.$transaction(
-      async (tx) => {
-        for (const cfg of TABLE_ORDER) {
-          const tableName = String(cfg.name);
-          const rows = Array.isArray(tables[tableName]) ? tables[tableName] : [];
+    await db.$transaction(
+      async (tx: any) => {
+        for (const { cfg, tableName, rows } of preparedTables) {
           if (rows.length === 0) {
             restoredCounts[tableName] = 0;
             continue;
           }
 
-          const delegate = (tx as any)[cfg.name];
+          const delegate = tx[cfg.name];
           let count = 0;
 
-          for (const rawRow of rows) {
-            const data = sanitizeRowForPrisma(rawRow, cfg);
+          for (const data of rows) {
             const { id, ...withoutId } = data;
 
             let existing =
@@ -262,35 +383,14 @@ class BackupRepository {
       { timeout: 30000 }
     );
 
-    // Restore files inside public/ safely (block zip-slip traversal)
-    let filesRestored = 0;
-    const allEntries = Object.values(zip.files);
-    for (const entry of allEntries) {
-      if (entry.dir || !entry.name.startsWith("public/")) continue;
-      const relPosix = entry.name.slice("public/".length);
-      if (!relPosix || relPosix.includes("..")) {
-        throw new Error(`Path file tidak valid dalam arsip backup: ${entry.name}`);
-      }
-
-      const ext = path.extname(relPosix).toLowerCase();
-      if (relPosix !== "index.html" && !ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
-        continue;
-      }
-
-      const relOs = relPosix.split("/").join(path.sep);
-      const targetPath = path.resolve(PUBLIC_ROOT, relOs);
-      if (!targetPath.startsWith(PUBLIC_ROOT + path.sep)) {
-        throw new Error(`Akses path file backup ditolak: ${entry.name}`);
-      }
-
-      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-      fs.writeFileSync(targetPath, entry.asNodeBuffer());
-      filesRestored++;
+    for (const item of filesToWrite) {
+      fs.mkdirSync(path.dirname(item.targetPath), { recursive: true });
+      fs.writeFileSync(item.targetPath, item.buffer);
     }
 
     return {
       restored_tables: restoredCounts,
-      files_restored: filesRestored,
+      files_restored: filesToWrite.length,
     };
   }
 }
