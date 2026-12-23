@@ -11,7 +11,7 @@ import {
 import templateRepository from "../template/template.Repository";
 import { DraftDocumentSchema, ReplaceStageVerifierSchema } from "./submission.Schema";
 import submissionRepository from "./submission.Repository";
-import { USER_ROLE, normalizeUserRole } from "../../constants";
+import { USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import prisma from "../../lib/prisma";
 
 async function resolveBaseDocxPath(
@@ -209,11 +209,11 @@ class SubmissionController {
       const submission = await submissionRepository.FetchById(submission_id);
       if (!submission) throw new Error("Pengajuan tidak ditemukan.");
 
-      if (!user?.is_admin && submission.creator_id !== user?.id) {
+      if (!isAdminUser(user) && submission.creator_id !== user?.id) {
         throw new Error("Anda tidak memiliki izin untuk menghapus pengajuan ini.");
       }
 
-      if (!["DRAFT", "POSTED", "REVISION", "REJECTED"].includes(submission.status) && !user?.is_admin) {
+      if (!["DRAFT", "POSTED", "REVISION", "REJECTED"].includes(submission.status) && !isAdminUser(user)) {
         throw new Error("Pengajuan yang sudah disetujui atau diterbitkan tidak dapat dihapus.");
       }
 
@@ -323,16 +323,39 @@ class SubmissionController {
         parsed.template_id
       );
 
+      const user = req.cookies.user;
+      const role = normalizeUserRole(user);
+      const isAdminOrTu =
+        isAdminUser(user) || role === USER_ROLE.STAFF_TU;
+
       const existingNorm = normalizeStoredFilepath(parsed.existing_filepath);
-      const outputFileName =
-        existingNorm && path.basename(existingNorm).startsWith("draft-")
-          ? path.basename(existingNorm)
-          : undefined;
+      let outputFileName: string | undefined;
+      if (existingNorm && path.basename(existingNorm).startsWith("draft-")) {
+        const candidateName = path.basename(existingNorm);
+        const ownerSubmission = await prisma.tbl_submission.findFirst({
+          where: {
+            is_deleted: false,
+            filepath: { endsWith: candidateName },
+          },
+          select: { creator_id: true },
+        });
+        if (ownerSubmission) {
+          if (!isAdminOrTu && ownerSubmission.creator_id !== user?.id) {
+            return Forbidden({
+              res,
+              message: "Anda tidak memiliki izin untuk menimpa draf milik pengguna lain.",
+            });
+          }
+          outputFileName = candidateName;
+        } else if (candidateName.startsWith(`draft-${user?.id}-`)) {
+          outputFileName = candidateName;
+        }
+      }
 
       const fileName = htmlToDocx({
         html: parsed.html,
         baseDocxPath,
-        outputFileName,
+        outputFileName: outputFileName ?? `draft-${user?.id}-${Date.now()}.docx`,
       });
 
       return Ok({

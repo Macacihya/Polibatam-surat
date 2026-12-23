@@ -36,6 +36,10 @@ export function normalizeUserRole(user?: { is_admin?: boolean; role?: string | n
   return USER_ROLE.PEGAWAI;
 }
 
+export function isAdminUser(user?: { is_admin?: boolean; role?: string | null } | null): boolean {
+  return Boolean(user?.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
+}
+
 export const NUM_ALPHABET = [
   "KESATU",
   "KEDUA",

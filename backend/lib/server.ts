@@ -35,8 +35,7 @@ class App {
       .use(logger("dev"))
       .use(express.json())
       .use(express.urlencoded({ extended: false }))
-      .use(cookieParser())
-      .use(express.static("public"));
+      .use(cookieParser());
   }
 
   private disableSettings(): void {
@@ -50,8 +49,22 @@ class App {
     this.express.use(`${preRoute}/`, routes);
 
     // document
+    // shortcut: /repository belum memakai VerifyAuthToken karena frontend membuka tautan <a href>/<img> langsung; pindahkan ke blob/cookie terautentikasi bila akses file harus dibatasi per user.
     const publicDir = path.join(process.cwd(), "public");
-    this.express.use("/repository", express.static(publicDir));
+    this.express.use(
+      "/repository",
+      express.static(publicDir, {
+        dotfiles: "deny",
+        index: false,
+        setHeaders: (res, filePath) => {
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          const ext = path.extname(filePath).toLowerCase();
+          if ([".html", ".htm", ".svg", ".xml", ".js", ".mjs"].includes(ext)) {
+            res.setHeader("Content-Disposition", "attachment");
+          }
+        },
+      })
+    );
 
     this.express.get("/", (req: Request, res: Response) => {
       res.sendFile(path.join(publicDir, "index.html"));
@@ -59,8 +72,7 @@ class App {
   }
 
   private errorHandler(): void {
-    // this.express.use(ErrorHandler);
-    console.log("error");
+    this.express.use(ErrorHandler);
   }
 
   // ===============================================================================

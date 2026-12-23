@@ -2,7 +2,7 @@ import { Prisma, tbl_document, tbm_user } from "@prisma/client";
 import fs from "fs";
 import path from "path";
 import prisma from "../../lib/prisma";
-import { USER_ROLE, normalizeUserRole } from "../../constants";
+import { USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import { resolvePublicDocxPath } from "../../utils/docx-editor";
 
 import { DocumentSchema } from "./document.Schema";
@@ -62,7 +62,7 @@ class DocumentRepository {
         : undefined;
 
       // Admins: only base + search
-      if (user.is_admin) {
+      if (isAdminUser(user)) {
         const where: Prisma.tbl_documentWhereInput = {
           ...baseWhere,
           ...(searchOR && { OR: searchOR }),

@@ -11,6 +11,7 @@ import {
   MONTHS,
   SUBMISSION_STATUS_COLORS,
   SUBMISSION_STATUSES,
+  isAdminUser,
 } from "../../constants";
 import moment from "moment";
 
@@ -78,7 +79,7 @@ class DashboardRepository {
         date: { gte: start_date, lte: end_date },
       };
 
-      if (!user?.is_admin) {
+      if (!isAdminUser(user)) {
         const OR_USER: Prisma.tbl_documentWhereInput[] = [
           // document user
           {

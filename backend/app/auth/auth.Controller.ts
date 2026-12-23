@@ -11,7 +11,7 @@ import UserRepository from "../user/user.Repository";
 import { PolibatamAct } from "../../lib/polibatam";
 import { LoginSchema } from "./auth.Schema";
 import prisma from "../../lib/prisma";
-import { USER_ROLE, normalizeUserRole } from "../../constants";
+import { ENV, USER_ROLE, normalizeUserRole } from "../../constants";
 import verificationRepository from "../verification/verification.Repository";
 
 class AuthController {
@@ -196,8 +196,10 @@ class AuthController {
         },
       };
 
+      const allowDummyLogin =
+        ENV.ALLOW_DUMMY_LOGIN && ENV.NODE_ENV !== "production";
       const lowerUsername = (data.username || "").trim().toLowerCase();
-      if (dummyAccounts[lowerUsername]) {
+      if (allowDummyLogin && dummyAccounts[lowerUsername]) {
         const dummy = dummyAccounts[lowerUsername];
         const { role: _omitRole, is_admin: _omitAdmin, ...profileOnly } = dummy;
         const user = await prisma.tbm_user.upsert({

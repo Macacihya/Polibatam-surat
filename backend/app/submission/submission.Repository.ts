@@ -11,7 +11,7 @@ import numberingRepository from "../numbering/numbering.Repository";
 import verificationRepository from "../verification/verification.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
-import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
+import { NUM_ALPHABET, USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import { notifyUsersByEmail } from "../../utils/mailer";
 import { generateDocumentBarcode } from "../../utils/barcode";
 import { generateOfficialPdf } from "../../utils/pdf-generator";
@@ -393,7 +393,7 @@ class SubmissionRepository {
         : undefined;
 
       // Admins: base + (optional) search
-      if (user.is_admin) {
+      if (isAdminUser(user)) {
         const where: Prisma.tbl_submissionWhereInput = {
           ...baseWhere,
           ...(searchOR && { OR: searchOR }),
@@ -850,7 +850,7 @@ class SubmissionRepository {
 
       if (
         existingSubmission?.status === SubmissionStatus.REJECTED &&
-        !modifier.is_admin
+        !isAdminUser(modifier)
       ) {
         throw new Error("Pengajuan yang sudah ditolak permanen tidak dapat diubah atau diajukan ulang.");
       }
@@ -1127,8 +1127,13 @@ class SubmissionRepository {
       });
       if (!submission) throw new Error("Pengajuan tidak ditemukan.");
 
-      // Validate all verifiers exist in the database
+      // Validate all verifiers exist in the database and exclude creator (anti self-approval)
       const verifierIds = verifiers.map((v) => v.verifier_id);
+      if (submission.creator_id && verifierIds.includes(submission.creator_id)) {
+        throw new Error(
+          "Pengusul tidak dapat ditunjuk sebagai verifikator pada pengajuannya sendiri."
+        );
+      }
       const existingUsers = await tx.tbm_user.findMany({
         where: { id: { in: verifierIds }, is_deleted: false },
       });
@@ -1138,11 +1143,14 @@ class SubmissionRepository {
         );
       }
 
-      // Default stage names (Administrasi -> Wakil Direktur -> Direktur)
+      const dbStages = await tx.tbm_verification_stage.findMany({
+        select: { id: true, name: true },
+      });
       const stageNameMap: Record<number, string> = {
-        1: "Verifikasi Administrasi",
+        1: "Verifikasi Kepala Unit",
         2: "Verifikasi Wakil Direktur",
         3: "Pengesahan Direktur",
+        ...Object.fromEntries(dbStages.map((s) => [s.id, s.name])),
       };
 
       // Remove existing verifications for this submission
