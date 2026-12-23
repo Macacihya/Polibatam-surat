@@ -50,7 +50,6 @@ export async function canAccessRepositoryFile(
   user: tbm_user
 ): Promise<boolean> {
   if (!user?.id) return false;
-  if (isAdminUser(user)) return true;
 
   const role = normalizeUserRole(user);
   const candidates = buildPathCandidates(relPosix);
@@ -61,6 +60,82 @@ export async function canAccessRepositoryFile(
     !relPosix.includes("/") &&
     new RegExp(`^draft-${escapeRegExp(user.id)}-\\d+\\.docx$`).test(basename)
   ) {
+    return true;
+  }
+
+  // Hide other users' draft files (unsaved draft-<other>-<ts>.docx or DRAFT-only submissions) even from Admin
+  if (isAdminUser(user)) {
+    const subsForFile = await prisma.tbl_submission.findMany({
+      where: {
+        is_deleted: false,
+        OR: [
+          { filepath: { in: candidates } },
+          { filepath: { endsWith: `/repository/${relPosix}` } },
+          { filepath_attachment: { in: candidates } },
+          { filepath_attachment: { endsWith: `/repository/${relPosix}` } },
+        ],
+      },
+      select: { creator_id: true, status: true, filepath: true, filepath_attachment: true },
+    });
+    const matchedSubs = subsForFile.filter(
+      (s) =>
+        safeMatchesPath(s.filepath, relPosix) ||
+        safeMatchesPath(s.filepath_attachment, relPosix)
+    );
+    if (matchedSubs.length > 0) {
+      const onlyOthersDraft = matchedSubs.every(
+        (s) => s.status === "DRAFT" && s.creator_id !== user.id
+      );
+      if (onlyOthersDraft) return false;
+      return true;
+    }
+    const attsForFile = await prisma.tbl_submission_attachment.findMany({
+      where: {
+        OR: [
+          { filepath: { in: candidates } },
+          { filepath: { endsWith: `/repository/${relPosix}` } },
+        ],
+      },
+      select: {
+        filepath: true,
+        submission: { select: { creator_id: true, status: true, is_deleted: true } },
+      },
+    });
+    const matchedAtts = attsForFile.filter(
+      (a) => safeMatchesPath(a.filepath, relPosix) && !a.submission?.is_deleted
+    );
+    if (matchedAtts.length > 0) {
+      const onlyOthersDraftAtt = matchedAtts.every(
+        (a) => a.submission.status === "DRAFT" && a.submission.creator_id !== user.id
+      );
+      if (onlyOthersDraftAtt) return false;
+      return true;
+    }
+    const versionsForFile = await prisma.tbl_document_version.findMany({
+      where: {
+        OR: [
+          { filepath: { in: candidates } },
+          { filepath: { endsWith: `/repository/${relPosix}` } },
+        ],
+      },
+      select: {
+        filepath: true,
+        submission: { select: { creator_id: true, status: true, is_deleted: true } },
+      },
+    });
+    const matchedVersions = versionsForFile.filter(
+      (v) => safeMatchesPath(v.filepath, relPosix) && !v.submission?.is_deleted
+    );
+    if (matchedVersions.length > 0) {
+      const onlyOthersDraftVer = matchedVersions.every(
+        (v) => v.submission.status === "DRAFT" && v.submission.creator_id !== user.id
+      );
+      if (onlyOthersDraftVer) return false;
+      return true;
+    }
+    if (!relPosix.includes("/") && /^draft-.+-\d+\.docx$/.test(basename)) {
+      return false;
+    }
     return true;
   }
 

@@ -6,6 +6,7 @@ import prisma from "../lib/prisma";
 import { SubmissionSchema } from "../app/submission/submission.Schema";
 import SubmissionController from "../app/submission/submission.Controller";
 import SubmissionRepository from "../app/submission/submission.Repository";
+import { canAccessRepositoryFile } from "../middlewares/repository-auth";
 import { USER_ROLE } from "../constants";
 
 function makeRes() {
@@ -356,6 +357,130 @@ describe("High security findings #1-#6 regression tests", () => {
     } finally {
       (SubmissionRepository as any).FetchById = origFetchById;
       (prisma.tbm_group_user as any).findFirst = origGroupFindFirst;
+    }
+  });
+
+  it("FR-09 allows direct user, unit, and group recipients to open a POSTED submission", async () => {
+    const origFetchById = SubmissionRepository.FetchById;
+    const origGroupFindFirst = prisma.tbm_group_user.findFirst;
+    (SubmissionRepository as any).FetchById = async () => ({
+      id: "sub-fr09",
+      creator_id: "creator-1",
+      status: "POSTED",
+      users: [{ user_id: "direct-u" }],
+      units: [{ unit_name: "Jurusan TI" }],
+      groups: [{ group_id: "grp-1" }],
+      verifications: [],
+    });
+    (prisma.tbm_group_user as any).findFirst = async ({ where }: any) =>
+      where?.user_id === "group-u" && where?.group_id?.in?.includes("grp-1")
+        ? { id: "gm-1" }
+        : null;
+
+    try {
+      const direct = await SubmissionRepository.checkUserAccess("sub-fr09", {
+        id: "direct-u",
+        unit: "Lainnya",
+        role: USER_ROLE.PEGAWAI,
+        is_admin: false,
+      } as any);
+      assert.equal(direct.status, "ok");
+
+      const byUnit = await SubmissionRepository.checkUserAccess("sub-fr09", {
+        id: "unit-u",
+        unit: "Jurusan TI",
+        role: USER_ROLE.PEGAWAI,
+        is_admin: false,
+      } as any);
+      assert.equal(byUnit.status, "ok");
+
+      const byGroup = await SubmissionRepository.checkUserAccess("sub-fr09", {
+        id: "group-u",
+        unit: "Lainnya",
+        role: USER_ROLE.PEGAWAI,
+        is_admin: false,
+      } as any);
+      assert.equal(byGroup.status, "ok");
+
+      const stranger = await SubmissionRepository.checkUserAccess("sub-fr09", {
+        id: "stranger-u",
+        unit: "Lainnya",
+        role: USER_ROLE.PEGAWAI,
+        is_admin: false,
+      } as any);
+      assert.equal(stranger.status, "forbidden");
+    } finally {
+      (SubmissionRepository as any).FetchById = origFetchById;
+      (prisma.tbm_group_user as any).findFirst = origGroupFindFirst;
+    }
+  });
+
+  it("blocks Admin from opening another user's draft file in /repository", async () => {
+    const origSubFindMany = prisma.tbl_submission.findMany;
+    const origAttFindMany = prisma.tbl_submission_attachment.findMany;
+    const origVerFindMany = prisma.tbl_document_version.findMany;
+    const admin = { id: "admin-1", role: USER_ROLE.ADMIN, is_admin: true } as any;
+
+    try {
+      // Unsaved draft owned by another user -> denied even for Admin
+      (prisma.tbl_submission as any).findMany = async () => [];
+      (prisma.tbl_submission_attachment as any).findMany = async () => [];
+      (prisma.tbl_document_version as any).findMany = async () => [];
+      assert.equal(
+        await canAccessRepositoryFile("draft-dosen-123456.docx", admin),
+        false
+      );
+
+      // Saved DRAFT-only submission owned by another user -> denied even for Admin
+      (prisma.tbl_submission as any).findMany = async () => [
+        { creator_id: "dosen", status: "DRAFT", filepath: "legacy-draft.docx", filepath_attachment: null },
+      ];
+      assert.equal(
+        await canAccessRepositoryFile("legacy-draft.docx", admin),
+        false
+      );
+
+      // Draft attachment owned by another user -> denied even for Admin
+      (prisma.tbl_submission as any).findMany = async () => [];
+      (prisma.tbl_submission_attachment as any).findMany = async () => [
+        {
+          filepath: "123456-att.pdf",
+          submission: { creator_id: "dosen", status: "DRAFT", is_deleted: false },
+        },
+      ];
+      assert.equal(
+        await canAccessRepositoryFile("123456-att.pdf", admin),
+        false
+      );
+
+      // Draft document_version owned by another user -> denied even for Admin
+      (prisma.tbl_submission as any).findMany = async () => [];
+      (prisma.tbl_submission_attachment as any).findMany = async () => [];
+      (prisma.tbl_document_version as any).findMany = async () => [
+        {
+          filepath: "legacy-ver-draft.docx",
+          submission: { creator_id: "dosen", status: "DRAFT", is_deleted: false },
+        },
+      ];
+      assert.equal(
+        await canAccessRepositoryFile("legacy-ver-draft.docx", admin),
+        false
+      );
+
+      // POSTED submission file -> allowed for Admin
+      (prisma.tbl_submission as any).findMany = async () => [
+        { creator_id: "dosen", status: "POSTED", filepath: "draft-dosen-999.docx", filepath_attachment: null },
+      ];
+      (prisma.tbl_submission_attachment as any).findMany = async () => [];
+      (prisma.tbl_document_version as any).findMany = async () => [];
+      assert.equal(
+        await canAccessRepositoryFile("draft-dosen-999.docx", admin),
+        true
+      );
+    } finally {
+      (prisma.tbl_submission as any).findMany = origSubFindMany;
+      (prisma.tbl_submission_attachment as any).findMany = origAttFindMany;
+      (prisma.tbl_document_version as any).findMany = origVerFindMany;
     }
   });
 });
