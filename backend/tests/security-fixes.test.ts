@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
@@ -12,6 +14,8 @@ import AuthController from "../app/auth/auth.Controller";
 import prisma from "../lib/prisma";
 import { polibatamInstance } from "../utils/axios";
 import { sanitizePdfHtml } from "../utils/pdf-generator";
+import { serveAuthorizedRepositoryFile } from "../middlewares/repository-auth";
+import App from "../lib/server";
 
 describe("Security & bug fixes regression checks", () => {
   it("sets exp claim on generated JWT tokens", () => {
@@ -180,5 +184,110 @@ describe("Security & bug fixes regression checks", () => {
     const clean = sanitizePdfHtml(dirty);
     assert.ok(clean.includes("Halo"));
     assert.ok(!/<script|<iframe|onclick|onerror|javascript:|file:/i.test(clean));
+  });
+
+  it("blocks /repository without token (401), blocks traversal, denies unowned file (403), allows owner (200)", async () => {
+    const publicDir = path.resolve(process.cwd(), "public");
+    const ownFile = `draft-owner123-${Date.now()}.docx`;
+    const orphanFile = `orphan-${Date.now()}.txt`;
+    const ownAbs = path.join(publicDir, ownFile);
+    const orphanAbs = path.join(publicDir, orphanFile);
+    fs.writeFileSync(ownAbs, "own-draft");
+    fs.writeFileSync(orphanAbs, "no-owner");
+
+    const origFindDocs = prisma.tbl_document.findMany;
+    const origFindSubs = prisma.tbl_submission.findMany;
+    const origFindAtts = prisma.tbl_submission_attachment.findMany;
+    const origFindVers = prisma.tbl_document_version.findMany;
+    const origFindTpls = prisma.tbm_template.findMany;
+    const origFindUsers = prisma.tbm_user.findMany;
+    (prisma.tbl_document as any).findMany = async () => [];
+    (prisma.tbl_submission as any).findMany = async () => [];
+    (prisma.tbl_submission_attachment as any).findMany = async () => [];
+    (prisma.tbl_document_version as any).findMany = async () => [];
+    (prisma.tbm_template as any).findMany = async () => [];
+    (prisma.tbm_user as any).findMany = async () => [];
+
+    const callHandler = (reqPath: string, user: any) =>
+      new Promise<{ status: number; body: any }>((resolve) => {
+        const res: any = {
+          statusCode: 200,
+          headers: {} as Record<string, string>,
+          setHeader(k: string, v: string) {
+            this.headers[k] = v;
+          },
+          status(code: number) {
+            this.statusCode = code;
+            return this;
+          },
+          json(payload: any) {
+            resolve({ status: this.statusCode, body: payload });
+            return this;
+          },
+          sendFile() {
+            resolve({ status: this.statusCode, body: "FILE_SENT" });
+            return this;
+          },
+        };
+        serveAuthorizedRepositoryFile(
+          { path: reqPath, cookies: { user } } as any,
+          res
+        );
+      });
+
+    try {
+      // Unauthenticated request against real Express stack -> 401
+      const app = new App().express;
+      const server = app.listen(0);
+      try {
+        const port = (server.address() as any).port;
+        const resp = await fetch(`http://127.0.0.1:${port}/repository/${ownFile}`);
+        assert.equal(resp.status, 401);
+      } finally {
+        server.close();
+      }
+
+      // Path traversal -> 400
+      const trav = await callHandler("/../package.json", {
+        id: "owner123",
+        is_admin: false,
+        role: "PEGAWAI",
+      });
+      assert.equal(trav.status, 400);
+
+      // Unowned/orphan file (default DENY) -> 403
+      const orphan = await callHandler(`/${orphanFile}`, {
+        id: "other999",
+        is_admin: false,
+        role: "PEGAWAI",
+      });
+      assert.equal(orphan.status, 403);
+
+      // Other user trying to read owner's draft -> 403
+      const other = await callHandler(`/${ownFile}`, {
+        id: "other999",
+        is_admin: false,
+        role: "PEGAWAI",
+      });
+      assert.equal(other.status, 403);
+
+      // Owner reading own draft -> 200
+      const owner = await callHandler(`/${ownFile}`, {
+        id: "owner123",
+        is_admin: false,
+        role: "PEGAWAI",
+      });
+      assert.equal(owner.status, 200);
+      assert.equal(owner.body, "FILE_SENT");
+    } finally {
+      (prisma.tbl_document as any).findMany = origFindDocs;
+      (prisma.tbl_submission as any).findMany = origFindSubs;
+      (prisma.tbl_submission_attachment as any).findMany = origFindAtts;
+      (prisma.tbl_document_version as any).findMany = origFindVers;
+      (prisma.tbm_template as any).findMany = origFindTpls;
+      (prisma.tbm_user as any).findMany = origFindUsers;
+      if (fs.existsSync(ownAbs)) fs.unlinkSync(ownAbs);
+      if (fs.existsSync(orphanAbs)) fs.unlinkSync(orphanAbs);
+    }
   });
 });

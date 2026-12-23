@@ -70,9 +70,8 @@
                 size="small"
                 variant="tonal"
                 color="primary"
-                :href="resolveRepositoryUrl(existingFilepath)"
-                target="_blank"
                 prepend-icon="tabler-download"
+                @click="openRepositoryFile(existingFilepath)"
               >
                 Unduh Draf Dokumen
               </VBtn>
@@ -209,6 +208,7 @@
                       </VChip>
                       <a
                         :href="resolvedSignerTteUrl"
+                        @click.prevent="openRepositoryFile(signerInfo?.tte_link)"
                         target="_blank"
                         rel="noopener noreferrer"
                         class="text-primary text-caption text-decoration-underline"
@@ -304,7 +304,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
-import { getCurrentUser, getRoleMeta, hasRole, resolveRepositoryUrl } from '@/utils/utils'
+import { getCurrentUser, getRoleMeta, hasRole, openRepositoryFile, resolveRepositoryUrl } from '@/utils/utils'
 import { toast } from 'vue-sonner'
 import moment from 'moment'
 import QRCode from 'qrcode'

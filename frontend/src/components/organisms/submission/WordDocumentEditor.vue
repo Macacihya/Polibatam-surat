@@ -9,7 +9,7 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { Placeholder } from '@tiptap/extension-placeholder'
-import { resolveRepositoryUrl } from '@/utils/utils'
+import { openRepositoryFile, resolveRepositoryUrl } from '@/utils/utils'
 import QRCode from 'qrcode'
 
 const props = defineProps({
@@ -130,7 +130,7 @@ const isPdfFile = computed(() => Boolean(props.filepath && props.filepath.toLowe
 
 const handleDownload = () => {
   if (props.filepath) {
-    window.open(resolveRepositoryUrl(props.filepath), '_blank')
+    openRepositoryFile(props.filepath)
   } else {
     emit('download')
   }
@@ -475,6 +475,7 @@ onBeforeUnmount(() => {
                 <div>NIK/NIP: {{ signatureInfo.signerNip || '-' }}</div>
                 <a
                   :href="resolvedSignatureLink"
+                  @click.prevent="openRepositoryFile(signatureInfo?.tteLink)"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="tte-link-url"

@@ -230,7 +230,7 @@ class DocumentRepository {
     };
   }
 
-  private async canAccessDocument(
+  async canAccessDocument(
     document: {
       creator_id: string | null;
       submission_id: string | null;

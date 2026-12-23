@@ -7,6 +7,8 @@ import prisma from "../lib/prisma";
 import path from "path";
 import { InternalServerError } from "../utils/api-response";
 import { ErrorHandler } from "../middlewares/error-handler";
+import { VerifyAuthToken } from "../middlewares/auth";
+import { serveAuthorizedRepositoryFile } from "../middlewares/repository-auth";
 import { logWithoutConsole } from "./logger";
 
 class App {
@@ -49,21 +51,12 @@ class App {
     this.express.use(`${preRoute}/`, routes);
 
     // document
-    // shortcut: /repository belum memakai VerifyAuthToken karena frontend membuka tautan <a href>/<img> langsung; pindahkan ke blob/cookie terautentikasi bila akses file harus dibatasi per user.
+    // document repository (authenticated + per-file-type authorization, default DENY)
     const publicDir = path.join(process.cwd(), "public");
     this.express.use(
       "/repository",
-      express.static(publicDir, {
-        dotfiles: "deny",
-        index: false,
-        setHeaders: (res, filePath) => {
-          res.setHeader("X-Content-Type-Options", "nosniff");
-          const ext = path.extname(filePath).toLowerCase();
-          if ([".html", ".htm", ".svg", ".xml", ".js", ".mjs"].includes(ext)) {
-            res.setHeader("Content-Disposition", "attachment");
-          }
-        },
-      })
+      VerifyAuthToken,
+      serveAuthorizedRepositoryFile
     );
 
     this.express.get("/", (req: Request, res: Response) => {

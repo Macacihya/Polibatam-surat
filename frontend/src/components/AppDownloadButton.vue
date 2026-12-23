@@ -23,10 +23,9 @@
 
   <a
     v-else-if="resolvedUrl"
-    :href="resolvedUrl"
-    target="_blank"
-    rel="noopener noreferrer"
+    href="#"
     class="d-flex flex-nowrap items-center"
+    @click.prevent="openRepositoryFile(props.modelValue)"
   >
     <VAvatar
       size="30"
@@ -49,7 +48,7 @@
 </template>
 
 <script setup>
-import { resolveRepositoryUrl } from '@/utils/utils'
+import { openRepositoryFile, resolveRepositoryUrl } from '@/utils/utils'
 
 const props = defineProps({
   modelValue: String,

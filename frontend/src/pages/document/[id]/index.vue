@@ -145,10 +145,9 @@
                       <span class="text-medium-emphasis">Link TTE</span>
                       <div v-if="barcodeInfo.tte_link">
                         <a
-                          :href="resolveRepositoryUrl(barcodeInfo.tte_link)"
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          href="#"
                           class="text-primary text-decoration-underline"
+                          @click.prevent="openRepositoryFile(barcodeInfo.tte_link)"
                         >
                           {{ barcodeInfo.tte_link }}
                         </a>
@@ -361,7 +360,7 @@
 </template>
 
 <script setup>
-import { resolveRepositoryUrl } from '@/utils/utils'
+import { openRepositoryFile } from '@/utils/utils'
 import QRCode from 'qrcode'
 
 const router = useRouter()

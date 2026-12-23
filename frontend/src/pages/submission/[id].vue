@@ -339,10 +339,8 @@
                     size="small"
                     variant="tonal"
                     color="primary"
-                    :href="resolveRepositoryUrl(att.filepath)"
-                    target="_blank"
-                    rel="noopener noreferrer"
                     prepend-icon="tabler-download"
+                    @click="openRepositoryFile(att.filepath)"
                   >
                     Unduh
                   </VBtn>
@@ -375,10 +373,8 @@
                     size="small"
                     color="success"
                     variant="flat"
-                    :href="resolveRepositoryUrl(officialPdfPath)"
-                    target="_blank"
-                    rel="noopener noreferrer"
                     prepend-icon="tabler-file-type-pdf"
+                    @click="openRepositoryFile(officialPdfPath)"
                   >
                     Unduh PDF Resmi
                   </VBtn>
@@ -548,10 +544,8 @@
                           size="x-small"
                           variant="tonal"
                           color="primary"
-                          :href="resolveRepositoryUrl(ver.filepath)"
-                          target="_blank"
-                          rel="noopener noreferrer"
                           prepend-icon="tabler-download"
+                          @click="openRepositoryFile(ver.filepath)"
                         >
                           Unduh
                         </VBtn>
@@ -682,7 +676,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
-import { formatCalendar, formatTanggal, getCurrentUser, getRoleMeta, getVerifierStages, isAdmin, resolveRepositoryUrl } from '@/utils/utils'
+import { formatCalendar, formatTanggal, getCurrentUser, getRoleMeta, getVerifierStages, isAdmin, openRepositoryFile } from '@/utils/utils'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
 import VerificationDecisionDialog from '@/views/verification/verification-decision-dialog.vue'
 import ReplaceVerifierDialog from '@/views/verification/replace-verifier-dialog.vue'
