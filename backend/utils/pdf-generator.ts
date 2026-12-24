@@ -172,7 +172,7 @@ async function fallbackPdfKit(params: {
   tteLink?: string | null;
   qrFilePath: string;
 }) {
-  const $ = cheerio.load(params.bodyHtml || "");
+  const $ = cheerio.load(sanitizePdfHtml(params.bodyHtml || ""));
   const lines: string[] = [];
   $("h1,h2,h3,h4,p,li,tr").each((_, el) => {
     const txt = $(el).text().replace(/\s+/g, " ").trim();
@@ -277,10 +277,15 @@ export async function generateOfficialPdf(params: {
         qrDataUrl: params.qrDataUrl,
       });
 
+      const launchArgs =
+        process.env.PUPPETEER_NO_SANDBOX === "true" ||
+        process.env.PUPPETEER_DISABLE_SANDBOX === "true"
+          ? ["--no-sandbox", "--disable-setuid-sandbox"]
+          : [];
       const browser = await puppeteer.launch({
         executablePath: browserPath,
         headless: true,
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+        args: launchArgs,
       });
       try {
         const page = await browser.newPage();

@@ -16,14 +16,14 @@ export const PolibatamAct = {
 };
 
 class PolibatamClass {
-  private async getServiceToken(): Promise<string> {
+  public async getServiceToken(): Promise<string> {
     if (!ENV.POLIBATAM_API_USERNAME || !ENV.POLIBATAM_API_PASSWORD) {
       throw new Error(
         "POLIBATAM_API_USERNAME dan POLIBATAM_API_PASSWORD belum dikonfigurasi di environment."
       );
     }
 
-    const resLogin = await polibatamInstance({
+    const resLogin: any = await polibatamInstance({
       method: "POST",
       data: {
         act: PolibatamAct.Login,
@@ -32,18 +32,34 @@ class PolibatamClass {
       },
     });
 
-    if (resLogin.data.error_code === 102)
-      throw new Error(resLogin?.data?.error_desc);
+    const loginErr = resLogin?.error_code ?? resLogin?.data?.error_code;
+    if (loginErr && loginErr !== 0) {
+      throw new Error(
+        resLogin?.error_desc ||
+          resLogin?.data?.error_desc ||
+          "Gagal login service account ke API Polibatam."
+      );
+    }
 
-    const secretkey = resLogin?.data?.data?.secretkey;
+    const secretkey = resLogin?.data?.secretkey ?? resLogin?.data?.data?.secretkey;
+    if (!secretkey) {
+      throw new Error("Gagal memperoleh secretkey service account dari API Polibatam.");
+    }
 
-    return await polibatamInstance({
+    const resToken: any = await polibatamInstance({
       method: "POST",
       data: {
         act: PolibatamAct.GetToken,
         secretkey,
       },
-    }).then((res) => res.data.data.token);
+    });
+
+    const token = resToken?.data?.token ?? resToken?.token ?? resToken?.data?.data?.token;
+    if (!token) {
+      throw new Error("Gagal memperoleh token service API Polibatam.");
+    }
+
+    return token;
   }
 
   async GeneratePegawai(req: Request, res: Response) {

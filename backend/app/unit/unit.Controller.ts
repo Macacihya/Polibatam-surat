@@ -1,5 +1,5 @@
 import { tbm_unit } from "@prisma/client";
-import { PolibatamAct } from "../../lib/polibatam";
+import { Polibatam, PolibatamAct } from "../../lib/polibatam";
 import { PolibatamUnit } from "../../types";
 import { ErrorResponse, Ok } from "../../utils/api-response";
 import { polibatamInstance } from "../../utils/axios";
@@ -12,24 +12,18 @@ class Controller {
     try {
       let results: PolibatamUnit[] = [];
 
-      const token = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: PolibatamAct.GetToken,
-          secretkey: req.cookies.secretkey,
-        },
-      });
+      const serviceToken = await Polibatam.getServiceToken();
 
-      const resUnit = await polibatamInstance({
+      const resUnit: any = await polibatamInstance({
         method: "POST",
         data: {
           act: PolibatamAct.GetSemuaUnit,
-          token: token.data.token,
+          token: serviceToken,
           limit: 1000,
         },
       });
 
-      results = resUnit.data;
+      results = resUnit?.data;
       if (!results) throw new Error("Unit data not found");
 
       console.log("Generated Unit => " + results.length);
