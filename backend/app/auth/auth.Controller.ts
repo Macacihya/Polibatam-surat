@@ -1,13 +1,11 @@
 import {
   PolibatamResponseBiodata,
   PolibatamResponseLogin,
-  User,
 } from "../../types";
 import { ErrorResponse, Ok } from "../../utils/api-response";
 import { polibatamInstance } from "../../utils/axios";
 import { EncryptToken } from "../../utils/jwt";
 import { Request, Response } from "express";
-import UserRepository from "../user/user.Repository";
 import { PolibatamAct } from "../../lib/polibatam";
 import { LoginSchema } from "./auth.Schema";
 import prisma from "../../lib/prisma";
@@ -231,8 +229,7 @@ class AuthController {
         const payload = {
           user: userWithStages,
           token: EncryptToken({
-            secretkey: "dummy-secretkey",
-            user: userWithStages,
+            id: user.id,
           }),
         };
 
@@ -280,28 +277,48 @@ class AuthController {
         throw new Error("Akses ditolak: role Mahasiswa tidak diizinkan masuk ke sistem.");
       }
 
-      const user = await UserRepository.checkOrInsertUser({
-        nip: biodataResponse.data.id,
-        secretkey: loginResponse.data.secretkey,
+      const nip = String(biodataResponse.data.id || "").trim();
+      if (!nip) {
+        throw new Error("Data identitas pengguna dari API Polibatam tidak lengkap.");
+      }
+
+      const existingUser = await prisma.tbm_user.findFirst({
+        where: { OR: [{ id: nip }, { nip }] },
       });
 
-      if (user.is_deleted || user.is_active === false) {
+      const userRecord = existingUser
+        ? existingUser
+        : await prisma.tbm_user.create({
+            data: {
+              id: nip,
+              nip,
+              nama: biodataResponse.data.nama,
+              email: biodataResponse.data.email,
+              is_admin: false,
+              role: USER_ROLE.PEGAWAI,
+            },
+          });
+
+      if (userRecord.is_deleted || userRecord.is_active === false) {
         throw new Error("Akun Anda dinonaktifkan. Hubungi Administrator.");
       }
+
+      const user = {
+        ...userRecord,
+        role: normalizeUserRole(userRecord),
+      };
 
       const verifier_stages = await verificationRepository.GetUserVerifierStages(user);
 
       const userWithStages = {
         ...user,
-        role: normalizeUserRole(user),
         verifier_stages,
       };
 
       const payload = {
         user: userWithStages,
         token: EncryptToken({
-          secretkey: loginResponse.data.secretkey,
-          user: userWithStages,
+          id: user.id,
         }),
       };
 

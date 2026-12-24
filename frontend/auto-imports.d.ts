@@ -9,6 +9,7 @@ declare global {
   const $is_admin: typeof import('./src/utils/utils.js')['$is_admin']
   const COOKIE_MAX_AGE_1_YEAR: typeof import('./src/utils/constants.js')['COOKIE_MAX_AGE_1_YEAR']
   const EffectScope: typeof import('vue')['EffectScope']
+  const IS_DEMO_MODE: typeof import('./src/utils/utils.js')['IS_DEMO_MODE']
   const IS_VERIFICATION_MOCK: typeof import('./src/utils/utils.js')['IS_VERIFICATION_MOCK']
   const SUBMISSION_STATUS: typeof import('./src/utils/constants.js')['SUBMISSION_STATUS']
   const SUBMISSION_STATUSES: typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']
@@ -61,10 +62,12 @@ declare global {
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./src/@core/utils/validators.js')['emailValidator']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const fetchRepositoryBlobUrl: typeof import('./src/utils/utils.js')['fetchRepositoryBlobUrl']
   const formatCalendar: typeof import('./src/utils/utils.js')['formatCalendar']
   const formatDate: typeof import('./src/@core/utils/formatters.js')['formatDate']
   const formatDateToMonthShort: typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']
   const formatFormalDate: typeof import('./src/utils/utils.js')['formatFormalDate']
+  const formatPlainNote: typeof import('./src/@core/utils/formatters.js')['formatPlainNote']
   const formatTanggal: typeof import('./src/utils/utils.js')['formatTanggal']
   const getActivePinia: typeof import('pinia')['getActivePinia']
   const getBackendOrigin: typeof import('./src/utils/utils.js')['getBackendOrigin']
@@ -75,6 +78,7 @@ declare global {
   const getUserRole: typeof import('./src/utils/utils.js')['getUserRole']
   const getVerifierStages: typeof import('./src/utils/utils.js')['getVerifierStages']
   const h: typeof import('vue')['h']
+  const handleDemoRequest: typeof import('./src/utils/demoMock.js')['handleDemoRequest']
   const hasRole: typeof import('./src/utils/utils.js')['hasRole']
   const hasRoleForUser: typeof import('./src/utils/utils.js')['hasRoleForUser']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
@@ -92,6 +96,8 @@ declare global {
   const isReactive: typeof import('vue')['isReactive']
   const isReadonly: typeof import('vue')['isReadonly']
   const isRef: typeof import('vue')['isRef']
+  const isRepositoryFile: typeof import('./src/utils/utils.js')['isRepositoryFile']
+  const isSafeHttpUrl: typeof import('./src/utils/utils.js')['isSafeHttpUrl']
   const isStaffTU: typeof import('./src/utils/utils.js')['isStaffTU']
   const isToday: typeof import('./src/@core/utils/helpers.js')['isToday']
   const isVerifier: typeof import('./src/utils/utils.js')['isVerifier']
@@ -100,6 +106,7 @@ declare global {
   const logicAnd: typeof import('@vueuse/math')['logicAnd']
   const logicNot: typeof import('@vueuse/math')['logicNot']
   const logicOr: typeof import('@vueuse/math')['logicOr']
+  const makeDemoSvgDataUrl: typeof import('./src/utils/demoMock.js')['makeDemoSvgDataUrl']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const mapActions: typeof import('pinia')['mapActions']
   const mapGetters: typeof import('pinia')['mapGetters']
@@ -128,6 +135,7 @@ declare global {
   const onStartTyping: typeof import('@vueuse/core')['onStartTyping']
   const onUnmounted: typeof import('vue')['onUnmounted']
   const onUpdated: typeof import('vue')['onUpdated']
+  const openRepositoryFile: typeof import('./src/utils/utils.js')['openRepositoryFile']
   const passwordValidator: typeof import('./src/@core/utils/validators.js')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
   const prefixWithPlus: typeof import('./src/@core/utils/formatters.js')['prefixWithPlus']
@@ -387,6 +395,7 @@ declare module 'vue' {
     readonly $api: UnwrapRef<typeof import('./src/utils/api.js')['$api']>
     readonly COOKIE_MAX_AGE_1_YEAR: UnwrapRef<typeof import('./src/utils/constants.js')['COOKIE_MAX_AGE_1_YEAR']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly IS_DEMO_MODE: UnwrapRef<typeof import('./src/utils/utils.js')['IS_DEMO_MODE']>
     readonly IS_VERIFICATION_MOCK: UnwrapRef<typeof import('./src/utils/utils.js')['IS_VERIFICATION_MOCK']>
     readonly SUBMISSION_STATUS: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUS']>
     readonly SUBMISSION_STATUSES: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']>
@@ -439,9 +448,11 @@ declare module 'vue' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['emailValidator']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly fetchRepositoryBlobUrl: UnwrapRef<typeof import('./src/utils/utils.js')['fetchRepositoryBlobUrl']>
     readonly formatCalendar: UnwrapRef<typeof import('./src/utils/utils.js')['formatCalendar']>
     readonly formatDate: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDate']>
     readonly formatDateToMonthShort: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']>
+    readonly formatPlainNote: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatPlainNote']>
     readonly formatTanggal: UnwrapRef<typeof import('./src/utils/utils.js')['formatTanggal']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
     readonly getBackendOrigin: UnwrapRef<typeof import('./src/utils/utils.js')['getBackendOrigin']>
@@ -452,6 +463,7 @@ declare module 'vue' {
     readonly getUserRole: UnwrapRef<typeof import('./src/utils/utils.js')['getUserRole']>
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly handleDemoRequest: UnwrapRef<typeof import('./src/utils/demoMock.js')['handleDemoRequest']>
     readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
     readonly hasRoleForUser: UnwrapRef<typeof import('./src/utils/utils.js')['hasRoleForUser']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
@@ -469,6 +481,8 @@ declare module 'vue' {
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly isRepositoryFile: UnwrapRef<typeof import('./src/utils/utils.js')['isRepositoryFile']>
+    readonly isSafeHttpUrl: UnwrapRef<typeof import('./src/utils/utils.js')['isSafeHttpUrl']>
     readonly isStaffTU: UnwrapRef<typeof import('./src/utils/utils.js')['isStaffTU']>
     readonly isToday: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isToday']>
     readonly isVerifier: UnwrapRef<typeof import('./src/utils/utils.js')['isVerifier']>
@@ -477,6 +491,7 @@ declare module 'vue' {
     readonly logicAnd: UnwrapRef<typeof import('@vueuse/math')['logicAnd']>
     readonly logicNot: UnwrapRef<typeof import('@vueuse/math')['logicNot']>
     readonly logicOr: UnwrapRef<typeof import('@vueuse/math')['logicOr']>
+    readonly makeDemoSvgDataUrl: UnwrapRef<typeof import('./src/utils/demoMock.js')['makeDemoSvgDataUrl']>
     readonly makeDestructurable: UnwrapRef<typeof import('@vueuse/core')['makeDestructurable']>
     readonly mapActions: UnwrapRef<typeof import('pinia')['mapActions']>
     readonly mapGetters: UnwrapRef<typeof import('pinia')['mapGetters']>
@@ -505,6 +520,7 @@ declare module 'vue' {
     readonly onStartTyping: UnwrapRef<typeof import('@vueuse/core')['onStartTyping']>
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
+    readonly openRepositoryFile: UnwrapRef<typeof import('./src/utils/utils.js')['openRepositoryFile']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
     readonly prefixWithPlus: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['prefixWithPlus']>
@@ -758,6 +774,7 @@ declare module '@vue/runtime-core' {
     readonly $api: UnwrapRef<typeof import('./src/utils/api.js')['$api']>
     readonly COOKIE_MAX_AGE_1_YEAR: UnwrapRef<typeof import('./src/utils/constants.js')['COOKIE_MAX_AGE_1_YEAR']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly IS_DEMO_MODE: UnwrapRef<typeof import('./src/utils/utils.js')['IS_DEMO_MODE']>
     readonly IS_VERIFICATION_MOCK: UnwrapRef<typeof import('./src/utils/utils.js')['IS_VERIFICATION_MOCK']>
     readonly SUBMISSION_STATUS: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUS']>
     readonly SUBMISSION_STATUSES: UnwrapRef<typeof import('./src/utils/constants.js')['SUBMISSION_STATUSES']>
@@ -810,9 +827,11 @@ declare module '@vue/runtime-core' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['emailValidator']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly fetchRepositoryBlobUrl: UnwrapRef<typeof import('./src/utils/utils.js')['fetchRepositoryBlobUrl']>
     readonly formatCalendar: UnwrapRef<typeof import('./src/utils/utils.js')['formatCalendar']>
     readonly formatDate: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDate']>
     readonly formatDateToMonthShort: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']>
+    readonly formatPlainNote: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatPlainNote']>
     readonly formatTanggal: UnwrapRef<typeof import('./src/utils/utils.js')['formatTanggal']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
     readonly getBackendOrigin: UnwrapRef<typeof import('./src/utils/utils.js')['getBackendOrigin']>
@@ -823,6 +842,7 @@ declare module '@vue/runtime-core' {
     readonly getUserRole: UnwrapRef<typeof import('./src/utils/utils.js')['getUserRole']>
     readonly getVerifierStages: UnwrapRef<typeof import('./src/utils/utils.js')['getVerifierStages']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly handleDemoRequest: UnwrapRef<typeof import('./src/utils/demoMock.js')['handleDemoRequest']>
     readonly hasRole: UnwrapRef<typeof import('./src/utils/utils.js')['hasRole']>
     readonly hasRoleForUser: UnwrapRef<typeof import('./src/utils/utils.js')['hasRoleForUser']>
     readonly ignorableWatch: UnwrapRef<typeof import('@vueuse/core')['ignorableWatch']>
@@ -840,6 +860,8 @@ declare module '@vue/runtime-core' {
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly isRepositoryFile: UnwrapRef<typeof import('./src/utils/utils.js')['isRepositoryFile']>
+    readonly isSafeHttpUrl: UnwrapRef<typeof import('./src/utils/utils.js')['isSafeHttpUrl']>
     readonly isStaffTU: UnwrapRef<typeof import('./src/utils/utils.js')['isStaffTU']>
     readonly isToday: UnwrapRef<typeof import('./src/@core/utils/helpers.js')['isToday']>
     readonly isVerifier: UnwrapRef<typeof import('./src/utils/utils.js')['isVerifier']>
@@ -848,6 +870,7 @@ declare module '@vue/runtime-core' {
     readonly logicAnd: UnwrapRef<typeof import('@vueuse/math')['logicAnd']>
     readonly logicNot: UnwrapRef<typeof import('@vueuse/math')['logicNot']>
     readonly logicOr: UnwrapRef<typeof import('@vueuse/math')['logicOr']>
+    readonly makeDemoSvgDataUrl: UnwrapRef<typeof import('./src/utils/demoMock.js')['makeDemoSvgDataUrl']>
     readonly makeDestructurable: UnwrapRef<typeof import('@vueuse/core')['makeDestructurable']>
     readonly mapActions: UnwrapRef<typeof import('pinia')['mapActions']>
     readonly mapGetters: UnwrapRef<typeof import('pinia')['mapGetters']>
@@ -876,6 +899,7 @@ declare module '@vue/runtime-core' {
     readonly onStartTyping: UnwrapRef<typeof import('@vueuse/core')['onStartTyping']>
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
+    readonly openRepositoryFile: UnwrapRef<typeof import('./src/utils/utils.js')['openRepositoryFile']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
     readonly prefixWithPlus: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['prefixWithPlus']>

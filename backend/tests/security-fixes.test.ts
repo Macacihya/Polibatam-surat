@@ -11,6 +11,13 @@ import { RequireAdmin } from "../middlewares/auth";
 import SubmissionRoute from "../app/submission/submission.Route";
 import SubmissionController from "../app/submission/submission.Controller";
 import AuthController from "../app/auth/auth.Controller";
+import UserController from "../app/user/user.Controller";
+import { UnitController } from "../app/unit/unit.Controller";
+import { UnitRepository } from "../app/unit/unit.Repository";
+import UserRepository from "../app/user/user.Repository";
+import VerificationRepository from "../app/verification/verification.Repository";
+import { VerifyAuthToken } from "../middlewares/auth";
+import { Polibatam } from "../lib/polibatam";
 import prisma from "../lib/prisma";
 import { polibatamInstance } from "../utils/axios";
 import { sanitizePdfHtml } from "../utils/pdf-generator";
@@ -22,8 +29,9 @@ describe("Security & bug fixes regression checks", () => {
     const prevSecret = ENV.JWT_SECRET;
     if (!ENV.JWT_SECRET) ENV.JWT_SECRET = "test-secret-key";
     try {
-      const token = EncryptToken({ user: { nip: "123" } });
+      const token = EncryptToken({ id: "123" });
       const decoded = DecryptToken(token) as jwt.JwtPayload;
+      assert.equal(decoded.id, "123");
       assert.equal(typeof decoded.exp, "number");
       assert.ok(decoded.exp! > Math.floor(Date.now() / 1000));
     } finally {
@@ -237,6 +245,8 @@ describe("Security & bug fixes regression checks", () => {
 
     try {
       // Unauthenticated request against real Express stack -> 401
+      const origConnect = prisma.$connect;
+      (prisma as any).$connect = async () => {};
       const app = new App().express;
       const server = app.listen(0);
       try {
@@ -245,6 +255,7 @@ describe("Security & bug fixes regression checks", () => {
         assert.equal(resp.status, 401);
       } finally {
         server.close();
+        (prisma as any).$connect = origConnect;
       }
 
       // Path traversal -> 400
@@ -288,6 +299,195 @@ describe("Security & bug fixes regression checks", () => {
       (prisma.tbm_user as any).findMany = origFindUsers;
       if (fs.existsSync(ownAbs)) fs.unlinkSync(ownAbs);
       if (fs.existsSync(orphanAbs)) fs.unlinkSync(orphanAbs);
+    }
+  });
+
+  it("emits JWT containing only id (no secretkey or user object) on Login", async () => {
+    const prevSecret = ENV.JWT_SECRET;
+    const prevDummy = ENV.ALLOW_DUMMY_LOGIN;
+    const prevNodeEnv = ENV.NODE_ENV;
+    if (!ENV.JWT_SECRET) ENV.JWT_SECRET = "test-secret-key";
+    ENV.ALLOW_DUMMY_LOGIN = true;
+    ENV.NODE_ENV = "development";
+
+    const origUpsert = prisma.tbm_user.upsert;
+    const origGetStages = VerificationRepository.GetUserVerifierStages;
+    (prisma.tbm_user as any).upsert = async () => ({
+      id: "dosen",
+      nip: "dosen",
+      nama: "Dr. Budi Santoso",
+      is_admin: false,
+      role: "PEGAWAI",
+      is_active: true,
+      is_deleted: false,
+    });
+    (VerificationRepository as any).GetUserVerifierStages = async () => [];
+
+    let body: any = null;
+    const res: any = {
+      status() {
+        return this;
+      },
+      json(payload: any) {
+        body = payload;
+        return this;
+      },
+    };
+    try {
+      await AuthController.Login(
+        { body: { username: "dosen", password: "x" } } as any,
+        res
+      );
+      const token = body?.data?.token;
+      assert.ok(token);
+      const decoded = DecryptToken(token) as jwt.JwtPayload;
+      assert.equal(decoded.id, "dosen");
+      assert.equal(decoded.secretkey, undefined);
+      assert.equal(decoded.user, undefined);
+    } finally {
+      ENV.JWT_SECRET = prevSecret;
+      ENV.ALLOW_DUMMY_LOGIN = prevDummy;
+      ENV.NODE_ENV = prevNodeEnv;
+      (prisma.tbm_user as any).upsert = origUpsert;
+      (VerificationRepository as any).GetUserVerifierStages = origGetStages;
+    }
+  });
+
+  it("VerifyAuthToken reads decode.id from tbm_user without exposing secretkey and rejects missing/legacy tokens with 401", async () => {
+    const prevSecret = ENV.JWT_SECRET;
+    if (!ENV.JWT_SECRET) ENV.JWT_SECRET = "test-secret-key";
+    const origFindFirst = prisma.tbm_user.findFirst;
+
+    const runAuth = async (token: string) => {
+      let statusCode = 200;
+      let calledNext = false;
+      const req: any = {
+        headers: { authorization: `Bearer ${token}` },
+        originalUrl: "/api/v1/user/profile",
+        cookies: {},
+      };
+      const res: any = {
+        status(code: number) {
+          statusCode = code;
+          return this;
+        },
+        json() {
+          return this;
+        },
+      };
+      await VerifyAuthToken(req, res, () => {
+        calledNext = true;
+      });
+      return { statusCode, calledNext, req };
+    };
+
+    try {
+      (prisma.tbm_user as any).findFirst = async ({ where }: any) =>
+        where?.id === "u-1"
+          ? { id: "u-1", nip: "u-1", nama: "Tester", is_admin: false, role: "PEGAWAI", is_active: true, is_deleted: false }
+          : null;
+
+      // Legacy token without top-level id -> 401
+      const legacy = await runAuth(EncryptToken({ secretkey: "old", user: { nip: "u-1" } }));
+      assert.equal(legacy.statusCode, 401);
+      assert.equal(legacy.calledNext, false);
+
+      // Unknown user id in DB -> 401 (no Polibatam API fallback)
+      const unknown = await runAuth(EncryptToken({ id: "missing-user" }));
+      assert.equal(unknown.statusCode, 401);
+      assert.equal(unknown.calledNext, false);
+
+      // Valid id-only token -> next() and req.cookies.secretkey stays undefined
+      const valid = await runAuth(EncryptToken({ id: "u-1" }));
+      assert.equal(valid.statusCode, 200);
+      assert.equal(valid.calledNext, true);
+      assert.equal(valid.req.cookies.user.id, "u-1");
+      assert.equal(valid.req.cookies.secretkey, undefined);
+    } finally {
+      ENV.JWT_SECRET = prevSecret;
+      (prisma.tbm_user as any).findFirst = origFindFirst;
+    }
+  });
+
+  it("checkOrInsertUser rejects missing DB users with 401 without calling Polibatam API", async () => {
+    const origFindFirst = prisma.tbm_user.findFirst;
+    (prisma.tbm_user as any).findFirst = async () => null;
+    try {
+      await assert.rejects(
+        () => UserRepository.checkOrInsertUser({ nip: "unknown-nip" }),
+        (err: any) => err?.statusCode === 401
+      );
+    } finally {
+      (prisma.tbm_user as any).findFirst = origFindFirst;
+    }
+  });
+
+  it("GenerateUser and generateUnit use Polibatam.getServiceToken instead of req.cookies.secretkey", async () => {
+    const origGetServiceToken = Polibatam.getServiceToken;
+    const origAdapter = polibatamInstance.defaults.adapter;
+    const origFetchAdmins = UserRepository.fetchAdmins;
+    const origUserBulkStore = UserRepository.bulkStore;
+    const origUnitBulkStore = UnitRepository.bulkStore;
+
+    const capturedBodies: string[] = [];
+    (Polibatam as any).getServiceToken = async () => "srv-token-abc";
+    polibatamInstance.defaults.adapter = async (config) => {
+      const payloadText =
+        typeof config.data?.get === "function"
+          ? String(config.data.get("token") || "")
+          : Buffer.isBuffer(config.data)
+            ? config.data.toString("utf8")
+            : typeof config.data === "string"
+              ? config.data
+              : JSON.stringify(config.data || {});
+      capturedBodies.push(payloadText);
+      return {
+        data: { data: [] },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    };
+    (UserRepository as any).fetchAdmins = async () => [];
+    (UserRepository as any).bulkStore = async () => {};
+    (UnitRepository as any).bulkStore = async () => ({ count: 0 });
+
+    const makeMockRes = () => {
+      let statusCode = 200;
+      return {
+        get statusCode() {
+          return statusCode;
+        },
+        res: {
+          status(code: number) {
+            statusCode = code;
+            return this;
+          },
+          json() {
+            return this;
+          },
+        } as any,
+      };
+    };
+
+    try {
+      const rUser = makeMockRes();
+      await UserController.GenerateUser({ cookies: {} } as any, rUser.res);
+      assert.equal(rUser.statusCode, 200);
+
+      const rUnit = makeMockRes();
+      await UnitController.generateUnit({ cookies: {} } as any, rUnit.res);
+      assert.equal(rUnit.statusCode, 200);
+
+      assert.equal(capturedBodies.length, 2);
+      assert.ok(capturedBodies.every((b) => b.includes("srv-token-abc")));
+    } finally {
+      (Polibatam as any).getServiceToken = origGetServiceToken;
+      polibatamInstance.defaults.adapter = origAdapter;
+      (UserRepository as any).fetchAdmins = origFetchAdmins;
+      (UserRepository as any).bulkStore = origUserBulkStore;
+      (UnitRepository as any).bulkStore = origUnitBulkStore;
     }
   });
 });

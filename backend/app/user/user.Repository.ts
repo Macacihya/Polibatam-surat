@@ -1,8 +1,6 @@
 import { Prisma, tbm_user } from "@prisma/client";
 import prisma from "../../lib/prisma";
-import { PolibatamBiodata, PolibatamResponseBiodata, User } from "../../types";
-import { PolibatamAct } from "../../lib/polibatam";
-import { polibatamInstance } from "../../utils/axios";
+import { PolibatamBiodata } from "../../types";
 import { USER_ROLE, USER_ROLES, normalizeUserRole } from "../../constants";
 import { normalizeStoredFilepath } from "../../utils/docx-editor";
 
@@ -56,42 +54,26 @@ class UserRepository {
   }
 
   async checkOrInsertUser({
+    id,
     nip,
-    secretkey,
   }: {
-    nip: string;
-    secretkey: string;
+    id?: string;
+    nip?: string;
   }) {
-    const user = await prisma.tbm_user.findFirst({
-      where: { nip },
-    });
-
-    if (!user) {
-      const biodataResponse: PolibatamResponseBiodata = await polibatamInstance(
-        {
-          method: "POST",
-          data: {
-            act: PolibatamAct.GetBiodata,
-            secretkey: secretkey,
-          },
-        }
-      );
-
-      console.log(biodataResponse);
-
-      return await prisma.tbm_user.create({
-        data: {
-          id: biodataResponse.data.id,
-          nip: biodataResponse.data.id,
-          nama: biodataResponse.data.nama,
-          email: biodataResponse.data.email,
-          is_admin: false,
-        },
-      });
+    const identifier = String(id || nip || "").trim();
+    if (!identifier) {
+      throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
     }
 
-    if (user.is_deleted || user.is_active === false) {
-      throw new Error("Akun pengguna tidak aktif.");
+    const user = await prisma.tbm_user.findFirst({
+      where: {
+        OR: [{ id: identifier }, { nip: identifier }],
+        is_deleted: false,
+      },
+    });
+
+    if (!user || user.is_deleted || user.is_active === false) {
+      throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
     }
 
     return {

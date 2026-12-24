@@ -5,7 +5,7 @@ import { polibatamInstance } from "../../utils/axios";
 import { PolibatamPegawai } from "../../types";
 import UserRepository, { pickPublicUser } from "./user.Repository";
 import { tbm_user } from "@prisma/client";
-import { PolibatamAct } from "../../lib/polibatam";
+import { Polibatam, PolibatamAct } from "../../lib/polibatam";
 import verificationRepository from "../verification/verification.Repository";
 import { isAdminUser, normalizeUserRole } from "../../constants";
 
@@ -14,24 +14,18 @@ class UserController {
     try {
       let results: PolibatamPegawai[] = [];
 
-      const token = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: PolibatamAct.GetToken,
-          secretkey: req.cookies.secretkey,
-        },
-      });
+      const serviceToken = await Polibatam.getServiceToken();
 
-      const resPegawai = await polibatamInstance({
+      const resPegawai: any = await polibatamInstance({
         method: "POST",
         data: {
           act: PolibatamAct.GetSemuaPegawai,
-          token: token.data.token,
+          token: serviceToken,
           limit: 1000,
         },
       });
 
-      results = resPegawai.data;
+      results = resPegawai?.data;
       if (!results) throw new Error("User data not found");
 
       console.log("Generated User => " + results.length);

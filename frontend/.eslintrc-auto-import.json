@@ -379,6 +379,14 @@
     "isStaffTU": true,
     "getBackendOrigin": true,
     "resolveRepositoryUrl": true,
-    "hasRoleForUser": true
+    "hasRoleForUser": true,
+    "IS_DEMO_MODE": true,
+    "fetchRepositoryBlobUrl": true,
+    "formatPlainNote": true,
+    "handleDemoRequest": true,
+    "isRepositoryFile": true,
+    "isSafeHttpUrl": true,
+    "makeDemoSvgDataUrl": true,
+    "openRepositoryFile": true
   }
 }

@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { logWithoutConsole } from "../lib/logger";
 import { Forbidden, Unauthorized, ErrorResponse } from "../utils/api-response";
 import { DecryptToken } from "../utils/jwt";
-import userRepository from "../app/user/user.Repository";
+import prisma from "../lib/prisma";
 import verificationRepository from "../app/verification/verification.Repository";
 import { USER_ROLE, normalizeUserRole } from "../constants";
 
@@ -19,20 +19,31 @@ export const VerifyAuthToken = async (
     if (!token) return Unauthorized({ res, message: "Unauthorized" });
 
     const decode = DecryptToken(token);
-    if (!decode) return Unauthorized({ res, message: "Session Expired" });
+    const decodedId =
+      decode && typeof decode === "object" && typeof (decode as any).id === "string"
+        ? (decode as any).id.trim()
+        : "";
+    if (!decodedId) return Unauthorized({ res, message: "Session Expired" });
 
-    const user = await userRepository.checkOrInsertUser({
-      nip: (decode as any)?.user.nip,
-      secretkey: (decode as any)?.secretkey,
+    const userRecord = await prisma.tbm_user.findFirst({
+      where: { id: decodedId, is_deleted: false },
     });
+    if (!userRecord || userRecord.is_deleted || userRecord.is_active === false) {
+      return Unauthorized({ res, message: "Unauthorized" });
+    }
+
+    const user = {
+      ...userRecord,
+      role: normalizeUserRole(userRecord),
+    };
 
     logWithoutConsole({
       level: "info",
       message: `${user?.nama} is accessing ${req.originalUrl}`,
     });
 
+    if (!req.cookies) req.cookies = {};
     req.cookies.user = user;
-    req.cookies.secretkey = (decode as any)?.secretkey;
     next();
   } catch (error) {
     return Unauthorized({ res, message: "Unauthorized" });
