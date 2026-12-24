@@ -104,6 +104,9 @@ Konfigurasi SPA rewrite untuk deployment Vercel tersedia di `frontend/vercel.jso
 | Variabel | Contoh / Default | Keterangan |
 | --- | --- | --- |
 | `POLIBATAM_API_URL` | `https://sid.polibatam.ac.id/api/v1.php` | Endpoint API autentikasi DokPol Polibatam |
+| `POLIBATAM_API_USERNAME` | `(kosong / username API)` | Akun service API Polibatam untuk sinkronisasi Pegawai & Unit |
+| `POLIBATAM_API_PASSWORD` | `(kosong / password API)` | Password service API Polibatam |
+| `ALLOW_DUMMY_LOGIN` | `false` | Set `true` hanya di pengembangan lokal (otomatis mati jika `NODE_ENV=production`) |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:54324/db-pbl-sk-polibatam?schema=public` | Koneksi string PostgreSQL untuk Prisma |
 | `API_VERSION` | `api/v1` | Prefix versi endpoint REST API |
 | `API_PORT` | `4005` | Port HTTP server backend |
@@ -143,4 +146,18 @@ Di lingkungan pengembangan/staging tanpa akses langsung ke jaringan internal Dok
 | `197903032003` *(alias: `hendra`, `hendrawijaya`, `wadir`, `wakildirektur`)* | Hendra Wijaya, M.si. | `PIMPINAN` | Wakil Direktur I | Verifikator Tahap 3 (Pimpinan) / kandidat pimpinan |
 | `direktur` | Ir. Bambang Hendrawan, S.T., M.S.M., Ph.D. (Direktur) | `PIMPINAN` | Pimpinan Politeknik Negeri Batam | Verifikator Tahap 3 (Penandatangan TTE akhir & QR PDF) |
 
-> **Catatan Mode Uji:** Pada mode dummy, semua username di atas dapat login memakai password non-kosong apa saja (misalnya `123456`). Jika login memakai akun selain daftar dummy di atas, backend akan memanggil endpoint `POLIBATAM_API_URL`.
+> **Catatan Mode Uji:** Akun dummy hanya aktif jika `ALLOW_DUMMY_LOGIN=true` dan `NODE_ENV !== "production"`. Semua username di atas dapat login memakai password non-kosong apa saja (misalnya `123456`). Jika `ALLOW_DUMMY_LOGIN=false` atau memakai akun lain, backend akan memanggil endpoint `POLIBATAM_API_URL`.
+
+---
+
+## Verifikasi & Lisensi
+
+```bash
+# Typecheck & tes backend
+cd backend && npx tsc --noEmit && pnpm test
+
+# Tes & lint frontend
+cd frontend && node --test tests/*.test.mjs && npx eslint -c .eslintrc.cjs --quiet src/
+```
+
+Daftar lisensi pustaka pihak ketiga dan catatan template UI tercatat pada berkas [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

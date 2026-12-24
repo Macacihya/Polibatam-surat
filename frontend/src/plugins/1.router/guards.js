@@ -43,40 +43,47 @@ export const setupGuards = router => {
       return '/login'
 
     // Generic meta.roles guard if configured on page
-    if (Array.isArray(to.meta?.roles) && to.meta.roles.length > 0) {
-      if (!isAdmin() && !hasRole(to.meta.roles))
-        return '/403'
-    }
+    if (
+      Array.isArray(to.meta?.roles) &&
+      to.meta.roles.length > 0 &&
+      !isAdmin() &&
+      !hasRole(to.meta.roles)
+    )
+      return '/403'
 
     const routeName = String(to.name || '')
     const routePath = String(to.path || '')
 
     // Halaman khusus Admin
     if (
-      ADMIN_ONLY_ROUTES.includes(routeName) ||
-      ADMIN_ONLY_PATH_PREFIXES.some(prefix => routePath.startsWith(prefix))
-    ) {
-      if (!isAdmin())
-        return '/403'
-    }
+      (
+        ADMIN_ONLY_ROUTES.includes(routeName) ||
+        ADMIN_ONLY_PATH_PREFIXES.some(prefix => routePath.startsWith(prefix))
+      ) &&
+      !isAdmin()
+    )
+      return '/403'
 
     // Halaman pola penomoran hanya untuk Admin atau Staff TU
-    if (routeName === 'setup-numbering' || routePath.startsWith('/setup/numbering')) {
-      if (!hasRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU))
-        return '/403'
-    }
+    if (
+      (routeName === 'setup-numbering' || routePath.startsWith('/setup/numbering')) &&
+      !hasRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU)
+    )
+      return '/403'
 
     // Halaman penerbitan SK hanya untuk Admin atau Staff TU
-    if (routeName === 'submission-form-publish' || routePath.startsWith('/submission/form-publish')) {
-      if (!hasRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU))
-        return '/403'
-    }
+    if (
+      (routeName === 'submission-form-publish' || routePath.startsWith('/submission/form-publish')) &&
+      !hasRole(USER_ROLE.ADMIN, USER_ROLE.STAFF_TU)
+    )
+      return '/403'
 
     // Halaman daftar persetujuan hanya untuk verifikator / pimpinan / admin
-    if (routeName === 'verification' || routePath === '/verification') {
-      if (!isVerifier())
-        return '/403'
-    }
+    if (
+      (routeName === 'verification' || routePath === '/verification') &&
+      !isVerifier()
+    )
+      return '/403'
 
     return undefined
   })
