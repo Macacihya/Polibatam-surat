@@ -209,12 +209,14 @@ describe("Security & bug fixes regression checks", () => {
     const origFindVers = prisma.tbl_document_version.findMany;
     const origFindTpls = prisma.tbm_template.findMany;
     const origFindUsers = prisma.tbm_user.findMany;
+    const origFindRegs = prisma.tbm_regulation.findMany;
     (prisma.tbl_document as any).findMany = async () => [];
     (prisma.tbl_submission as any).findMany = async () => [];
     (prisma.tbl_submission_attachment as any).findMany = async () => [];
     (prisma.tbl_document_version as any).findMany = async () => [];
     (prisma.tbm_template as any).findMany = async () => [];
     (prisma.tbm_user as any).findMany = async () => [];
+    (prisma.tbm_regulation as any).findMany = async () => [];
 
     const callHandler = (reqPath: string, user: any) =>
       new Promise<{ status: number; body: any }>((resolve) => {
@@ -297,6 +299,7 @@ describe("Security & bug fixes regression checks", () => {
       (prisma.tbl_document_version as any).findMany = origFindVers;
       (prisma.tbm_template as any).findMany = origFindTpls;
       (prisma.tbm_user as any).findMany = origFindUsers;
+      (prisma.tbm_regulation as any).findMany = origFindRegs;
       if (fs.existsSync(ownAbs)) fs.unlinkSync(ownAbs);
       if (fs.existsSync(orphanAbs)) fs.unlinkSync(orphanAbs);
     }

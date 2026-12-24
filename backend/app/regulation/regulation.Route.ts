@@ -6,12 +6,24 @@ import { RequireAdmin } from "../../middlewares/auth";
 export const RegulationRoute = Router()
   .get("/", RegulationController.get)
   .get("/:id", RegulationController.getOne)
-  .post("/", RequireAdmin, RegulationMiddleware.schema, RegulationController.create)
+  .post(
+    "/",
+    RequireAdmin,
+    RegulationMiddleware.upload,
+    RegulationMiddleware.schema,
+    RegulationController.create
+  )
   .post(
     "/bulk",
     RequireAdmin,
     RegulationMiddleware.bulkSchema,
     RegulationController.bulkCreate
   )
-  .put("/:id", RequireAdmin, RegulationMiddleware.schema, RegulationController.update)
+  .put(
+    "/:id",
+    RequireAdmin,
+    RegulationMiddleware.upload,
+    RegulationMiddleware.schema,
+    RegulationController.update
+  )
   .delete("/:id", RequireAdmin, RegulationController.delete);

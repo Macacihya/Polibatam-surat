@@ -58,6 +58,25 @@
           :search="table_options.search"
           @update:options="refetch"
         >
+          <template #item.filepath="{ item }">
+            <VBtn
+              v-if="item.filepath"
+              size="x-small"
+              variant="tonal"
+              color="primary"
+              prepend-icon="tabler-file-type-pdf"
+              @click="openRepositoryFile(item.filepath)"
+            >
+              Buka PDF
+            </VBtn>
+            <span
+              v-else
+              class="text-caption text-disabled"
+            >
+              -
+            </span>
+          </template>
+
           <template #item.actions="{ item }">
             <div class="d-flex justify-end align-center">
               <MoreBtn
@@ -87,9 +106,11 @@
 <script setup>
 import FormDrawer from '@/views/regulation/regulation-form-drawer.vue'
 import FormImportModal from '@/views/regulation/regulation-form-import-modal.vue'
+import { openRepositoryFile } from '@/utils/utils'
 
 const headers = ref([
   { title: "Regulation", value: "title" },
+  { title: "Dokumen PDF", key: "filepath", sortable: false },
   { title: "Action", value: "actions", align: "end", sortable: false },
 ])
 

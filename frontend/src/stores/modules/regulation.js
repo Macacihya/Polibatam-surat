@@ -1,8 +1,26 @@
 import axiosInstance from '@/utils/axios'
 import { toast } from 'vue-sonner'
 
-const form = {
+const createDefaultForm = () => ({
   title: "",
+  filepath: "",
+  file: null,
+  remove_file: false,
+})
+
+const buildRegulationFormData = payload => {
+  const formData = new FormData()
+
+  formData.append("title", payload.title || "")
+
+  const rawFile = Array.isArray(payload.file) ? payload.file[0] : payload.file
+  if (rawFile instanceof File) {
+    formData.append("file", rawFile)
+  } else if (payload.remove_file) {
+    formData.append("remove_file", "true")
+  }
+
+  return formData
 }
 
 const regulation = {
@@ -23,7 +41,7 @@ const regulation = {
     reports: [],
     report: {},
 
-    form: { ...form },
+    form: createDefaultForm(),
     form_import: [],
     is_update: false,
   },
@@ -48,7 +66,7 @@ const regulation = {
       state.form_import = payload
     },
     RESET_FORM(state) {
-      state.form = { ...form }
+      state.form = createDefaultForm()
       state.form_import = []
     },
 
@@ -122,10 +140,15 @@ const regulation = {
       })
 
       try {
+        const formData = buildRegulationFormData(context.state.form)
+
         const result = await axiosInstance({
           url: `/regulation`,
           method: "POST",
-          data: context.state.form,
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+          data: formData,
         })
 
         toast.success(result.data.message)
@@ -133,7 +156,7 @@ const regulation = {
         
         return true
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(error.response?.data?.message || "Gagal menambah regulasi")
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",
@@ -156,12 +179,15 @@ const regulation = {
         const data = result.data.data
 
         context.state.form = {
-          title: data.title,
+          title: data.title || "",
+          filepath: data.filepath || "",
+          file: null,
+          remove_file: false,
         }
 
         context.commit("SET_IS_UPDATE", id)
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(error.response?.data?.message || "Gagal memuat data regulasi")
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",
@@ -202,10 +228,15 @@ const regulation = {
       })
 
       try {
+        const formData = buildRegulationFormData(context.state.form)
+
         const result = await axiosInstance({
           url: `/regulation/${id}`,
           method: "PUT",
-          data: context.state.form,
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+          data: formData,
         })
 
         toast.success(result.data.message)
@@ -213,7 +244,7 @@ const regulation = {
         
         return true
       } catch (error) {
-        toast.error(error.response.data.message)
+        toast.error(error.response?.data?.message || "Gagal memperbarui regulasi")
       } finally {
         context.commit("SET_IS_LOADING", {
           key: "form",

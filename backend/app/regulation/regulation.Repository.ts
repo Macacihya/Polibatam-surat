@@ -56,10 +56,12 @@ class Repository {
     creator: tbm_user;
     data: RegulationSchema;
   }) {
+    const { remove_file: _omitRemove, ...payload } = data;
     return await prisma.$transaction(async (tx) => {
       const result = await tx.tbm_regulation.create({
         data: {
-          ...data,
+          title: payload.title,
+          filepath: payload.filepath || null,
           creator_id: creator.id,
         },
       });
@@ -77,7 +79,7 @@ class Repository {
   }) {
     return await prisma.$transaction(async (tx) => {
       const result = await tx.tbm_regulation.createMany({
-        data: data.map((item) => ({
+        data: data.map(({ remove_file: _omitRemove, ...item }) => ({
           ...item,
           creator_id: creator.id,
         })),
@@ -96,11 +98,20 @@ class Repository {
     data: RegulationSchema;
     modifier: tbm_user;
   }) {
+    const { remove_file, filepath, title } = data;
     return await prisma.$transaction(async (tx) => {
+      const nextFilepath =
+        remove_file && !filepath
+          ? null
+          : filepath !== undefined
+            ? filepath || null
+            : undefined;
+
       const result = await tx.tbm_regulation.update({
         where: { id },
         data: {
-          ...data,
+          title,
+          ...(nextFilepath !== undefined && { filepath: nextFilepath }),
           modifier_id: modifier.id,
         },
       });

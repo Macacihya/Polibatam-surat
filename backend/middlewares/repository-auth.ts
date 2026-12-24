@@ -297,6 +297,21 @@ export async function canAccessRepositoryFile(
     if (subAccess.status === "ok") return true;
   }
 
+  // 9. Active regulations (readable by any authenticated user)
+  const regulations = await prisma.tbm_regulation.findMany({
+    where: {
+      is_deleted: false,
+      OR: [
+        { filepath: { in: candidates } },
+        { filepath: { endsWith: `/repository/${relPosix}` } },
+      ],
+    },
+    select: { filepath: true },
+  });
+  if (regulations.some((r) => safeMatchesPath(r.filepath, relPosix))) {
+    return true;
+  }
+
   // Default DENY for any unowned / unauthorized file
   return false;
 }
