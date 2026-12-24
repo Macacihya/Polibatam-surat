@@ -11,7 +11,7 @@ const createDefaultForm = () => ({
   pickup_plan: moment().format("YYYY-MM-DD"),
 
   template_id: null,
-  template_values: null,
+  template_values: {},
   document_source: "TEMPLATE", // "TEMPLATE" | "UPLOAD" | "BLANK"
   editor_content: "",
 
@@ -485,7 +485,7 @@ const submission = {
           title: data.title,
           type: data.type,
           template_id: data.template_id || null,
-          template_values: data.template_values || null,
+          template_values: data.template_values && typeof data.template_values === "object" ? data.template_values : {},
           document_source: docSource,
           editor_content: docHtml,
           filepath: docFilepath,

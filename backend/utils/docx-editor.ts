@@ -87,7 +87,8 @@ function cleanTemplatePlaceholders(
   if (replacements) {
     for (const [key, val] of Object.entries(replacements)) {
       if (val !== undefined && val !== null && val !== "") {
-        out = out.replace(new RegExp(`\\{${key}\\}`, "g"), () => val);
+        const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        out = out.replace(new RegExp(`\\{\\{?${escapedKey}\\}?\\}`, "g"), () => val);
       }
     }
     if (replacements.code) {

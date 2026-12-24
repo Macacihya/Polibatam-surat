@@ -323,7 +323,10 @@
             class="bg-grey-50 rounded pa-4 mb-4 border"
           >
             <div class="d-flex align-center justify-space-between gap-3 flex-wrap">
-              <div class="flex-grow-1" style="max-width: 650px;">
+              <div
+                class="flex-grow-1"
+                style="max-width: 650px;"
+              >
                 <AppSelect
                   v-model="selectedTemplateId"
                   label="Pilih Master Template SK Resmi"
@@ -382,13 +385,125 @@
             </div>
           </div>
 
+          <!-- FORM DINAMIS VARIABEL TEMPLATE (schema_fields dari Setup Template) -->
+          <div
+            v-if="documentSourceTab === 'TEMPLATE' && activeTemplateFields.length > 0"
+            class="rounded pa-4 mb-4 border bg-var-theme-background"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
+              <div>
+                <div class="text-subtitle-2 font-weight-bold d-flex align-center gap-2">
+                  <VIcon
+                    icon="tabler-forms"
+                    color="primary"
+                    size="18"
+                  />
+                  <span>Isian Variabel Template ({{ activeTemplateFields.length }} field)</span>
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  Isi nilai variabel template di bawah ini untuk otomatis menggantikan placeholder pada naskah Word.
+                </div>
+              </div>
+              <VBtn
+                v-if="!isReadonlyMode"
+                size="small"
+                variant="tonal"
+                color="primary"
+                prepend-icon="tabler-wand"
+                @click="applyTemplateVariablesToEditor"
+              >
+                Terapkan ke Naskah Word
+              </VBtn>
+            </div>
+
+            <VRow density="comfortable">
+              <VCol
+                v-for="field in activeTemplateFields"
+                :key="field.key"
+                cols="12"
+                :md="field.type === 'text' ? 6 : 12"
+              >
+                <AppTextarea
+                  v-if="field.type === 'textarea'"
+                  :model-value="template_values[field.key] ?? ''"
+                  :label="`${field.label || field.key}${field.required !== false ? '*' : ''}`"
+                  :placeholder="field.placeholder || ''"
+                  :rules="field.required !== false ? [requiredValidator] : []"
+                  :disabled="isReadonlyMode"
+                  rows="3"
+                  @update:model-value="val => updateTemplateField(field.key, val)"
+                />
+
+                <div
+                  v-else-if="field.type === 'table_list'"
+                  class="border rounded pa-3 bg-surface"
+                >
+                  <div class="d-flex align-center justify-space-between mb-2">
+                    <span class="text-body-2 font-weight-medium">
+                      {{ field.label || field.key }}{{ field.required !== false ? '*' : '' }}
+                    </span>
+                    <VBtn
+                      v-if="!isReadonlyMode"
+                      size="x-small"
+                      variant="tonal"
+                      color="primary"
+                      prepend-icon="tabler-plus"
+                      @click="addTableListRow(field.key)"
+                    >
+                      Tambah Baris
+                    </VBtn>
+                  </div>
+
+                  <div
+                    v-for="(rowVal, rIdx) in getTableListRows(field.key)"
+                    :key="`${field.key}-${rIdx}`"
+                    class="d-flex align-center gap-2 mb-2"
+                  >
+                    <AppTextField
+                      :model-value="rowVal"
+                      :placeholder="field.placeholder || `Baris ${rIdx + 1}`"
+                      density="compact"
+                      :disabled="isReadonlyMode"
+                      @update:model-value="val => updateTableListRow(field.key, rIdx, val)"
+                    />
+                    <IconBtn
+                      v-if="!isReadonlyMode && getTableListRows(field.key).length > 1"
+                      size="x-small"
+                      color="error"
+                      aria-label="Hapus baris"
+                      @click="removeTableListRow(field.key, rIdx)"
+                    >
+                      <VIcon
+                        icon="tabler-trash"
+                        size="16"
+                      />
+                    </IconBtn>
+                  </div>
+                </div>
+
+                <AppTextField
+                  v-else
+                  :model-value="template_values[field.key] ?? ''"
+                  :label="`${field.label || field.key}${field.required !== false ? '*' : ''}`"
+                  :placeholder="field.placeholder || ''"
+                  :rules="field.required !== false ? [requiredValidator] : []"
+                  :disabled="isReadonlyMode"
+                  @update:model-value="val => updateTemplateField(field.key, val)"
+                />
+              </VCol>
+            </VRow>
+          </div>
+
           <!-- OPSI 2: UNGGAH BERKAS WORD DARI KOMPUTER -->
           <div
             v-else-if="documentSourceTab === 'UPLOAD' && !isReadonlyMode"
             class="bg-grey-50 rounded pa-4 mb-4 border"
           >
             <div class="d-flex align-center gap-4 flex-wrap">
-              <div class="flex-grow-1" style="max-width: 650px;">
+              <div
+                class="flex-grow-1"
+                style="max-width: 650px;"
+              >
                 <VFileInput
                   v-model="uploadedDocxFile"
                   label="Pilih Berkas Naskah Dokumen (.docx)"
@@ -400,7 +515,10 @@
                   @update:model-value="handleUploadDocxFile"
                 />
               </div>
-              <div v-if="filepath" class="d-flex align-center gap-2">
+              <div
+                v-if="filepath"
+                class="d-flex align-center gap-2"
+              >
                 <VChip
                   color="success"
                   variant="tonal"
@@ -504,6 +622,11 @@ import { useVuex } from '@/utils/vuex'
 import { toast } from 'vue-sonner'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
 import { openRepositoryFile } from '@/utils/utils'
+import {
+  applyTemplateValuesToHtml,
+  initTemplateValues,
+  normalizeSchemaFields,
+} from '@/utils/templateVariables'
 
 const store = useVuex()
 const router = useRouter()
@@ -524,6 +647,7 @@ const handleClose = () => router.push('/submission')
 const isReadonlyMode = computed(() => {
   if (!submission_id.value) return false
   const s = store.state.submission.form.status
+  
   return s && s !== 'DRAFT' && s !== 'REVISION'
 })
 
@@ -536,25 +660,25 @@ const rejectRemarks = computed(() => store.state.submission.form.reject_remarks 
 
 const statusColor = computed(() => {
   switch (status.value) {
-    case 'DRAFT': return 'secondary'
-    case 'POSTED': return 'info'
-    case 'REVISION': return 'warning'
-    case 'APPROVED': return 'success'
-    case 'PUBLISHED': return 'success'
-    case 'REJECTED': return 'error'
-    default: return 'primary'
+  case 'DRAFT': return 'secondary'
+  case 'POSTED': return 'info'
+  case 'REVISION': return 'warning'
+  case 'APPROVED': return 'success'
+  case 'PUBLISHED': return 'success'
+  case 'REJECTED': return 'error'
+  default: return 'primary'
   }
 })
 
 const statusText = computed(() => {
   switch (status.value) {
-    case 'DRAFT': return 'Draf'
-    case 'POSTED': return 'Menunggu Verifikasi'
-    case 'REVISION': return 'Perlu Revisi'
-    case 'APPROVED': return 'Disetujui'
-    case 'PUBLISHED': return 'Diterbitkan'
-    case 'REJECTED': return 'Ditolak'
-    default: return status.value || 'Draf'
+  case 'DRAFT': return 'Draf'
+  case 'POSTED': return 'Menunggu Verifikasi'
+  case 'REVISION': return 'Perlu Revisi'
+  case 'APPROVED': return 'Disetujui'
+  case 'PUBLISHED': return 'Diterbitkan'
+  case 'REJECTED': return 'Ditolak'
+  default: return status.value || 'Draf'
   }
 })
 
@@ -608,6 +732,7 @@ const existing_attachments = computed({
 
 const removeExistingAttachment = index => {
   const next = [...existing_attachments.value]
+
   next.splice(index, 1)
   existing_attachments.value = next
 }
@@ -620,6 +745,15 @@ const document_source = computed({
 const editor_content = computed({
   get: () => store.state.submission.form.editor_content || '',
   set: value => store.commit('submission/SET_FORM', { key: 'editor_content', value }),
+})
+
+const template_values = computed({
+  get: () => {
+    const val = store.state.submission.form.template_values
+    
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : {}
+  },
+  set: value => store.commit('submission/SET_FORM', { key: 'template_values', value }),
 })
 
 const filepath = computed({
@@ -646,6 +780,82 @@ const users = computed({
 const templates = ref([])
 const templateLoading = ref(false)
 const selectedTemplateId = ref(null)
+const rawTemplateHtml = ref('')
+const lastSyncedTemplateHtml = ref('')
+
+const selectedTemplate = computed(() =>
+  (templates.value || []).find(t => t.id === selectedTemplateId.value) || null,
+)
+
+const activeTemplateFields = computed(() =>
+  normalizeSchemaFields(selectedTemplate.value?.schema_fields),
+)
+
+const getTableListRows = key => {
+  const arr = template_values.value?.[key]
+  
+  return Array.isArray(arr) && arr.length > 0 ? arr : ['']
+}
+
+const syncTemplateEditorIfPristine = nextValues => {
+  if (!rawTemplateHtml.value) return
+  if (!editor_content.value || editor_content.value === lastSyncedTemplateHtml.value) {
+    const rendered = applyTemplateValuesToHtml(
+      rawTemplateHtml.value,
+      activeTemplateFields.value,
+      nextValues,
+    )
+
+    editor_content.value = rendered
+    lastSyncedTemplateHtml.value = rendered
+  }
+}
+
+const updateTemplateField = (key, value) => {
+  const next = { ...template_values.value, [key]: value }
+
+  template_values.value = next
+  syncTemplateEditorIfPristine(next)
+}
+
+const addTableListRow = key => {
+  const current = [...getTableListRows(key), '']
+
+  updateTemplateField(key, current)
+}
+
+const updateTableListRow = (key, index, value) => {
+  const current = [...getTableListRows(key)]
+
+  current[index] = value
+  updateTemplateField(key, current)
+}
+
+const removeTableListRow = (key, index) => {
+  const current = [...getTableListRows(key)]
+
+  current.splice(index, 1)
+  updateTemplateField(key, current.length > 0 ? current : [''])
+}
+
+const applyTemplateVariablesToEditor = () => {
+  const sourceHtml = rawTemplateHtml.value || editor_content.value
+  if (!sourceHtml) {
+    toast.info('Pilih atau muat template terlebih dahulu sebelum menerapkan variabel.')
+    
+    return
+  }
+
+  const rendered = applyTemplateValuesToHtml(
+    sourceHtml,
+    activeTemplateFields.value,
+    template_values.value,
+  )
+
+  editor_content.value = rendered
+  lastSyncedTemplateHtml.value = rendered
+  toast.success('Isian variabel template berhasil diterapkan ke naskah Word.')
+}
 
 const templateOptions = computed(() => {
   return (templates.value || [])
@@ -660,6 +870,7 @@ const loadTemplatesList = async () => {
   templateLoading.value = true
   try {
     const list = await store.dispatch('submission/FetchTemplates')
+
     templates.value = list || []
   } catch (e) {
     console.error(e)
@@ -670,17 +881,23 @@ const loadTemplatesList = async () => {
 
 const onSelectTemplate = async val => {
   const id = typeof val === 'object' && val !== null ? val.value || val.id : val
+
   selectedTemplateId.value = id
   store.commit('submission/SET_FORM', { key: 'template_id', value: id || null })
 
   if (id) {
     document_source.value = 'TEMPLATE'
+
     const t = (templates.value || []).find(x => x.id === id)
     if (t) {
       if (!type.value) type.value = t.type
       if (!title.value) title.value = t.title
+      template_values.value = initTemplateValues(t.schema_fields, template_values.value)
     }
     await loadTemplateContent(id)
+  } else {
+    rawTemplateHtml.value = ''
+    lastSyncedTemplateHtml.value = ''
   }
 }
 
@@ -693,8 +910,21 @@ const loadTemplateContent = async id => {
       title: title.value,
       pickup_plan: pickup_plan.value,
     })
+
     if (data) {
-      if (data.html) editor_content.value = data.html
+      const baseHtml = data.html || ''
+
+      rawTemplateHtml.value = baseHtml
+      if (baseHtml) {
+        const rendered = applyTemplateValuesToHtml(
+          baseHtml,
+          activeTemplateFields.value,
+          template_values.value,
+        )
+
+        editor_content.value = rendered
+        lastSyncedTemplateHtml.value = rendered
+      }
       if (data.filepath) filepath.value = data.filepath
       toast.success('Format naskah template berhasil dimuat ke editor')
     }
@@ -783,6 +1013,7 @@ const validateSubmissionRequirements = () => {
   const hasTarget = (users.value?.length || 0) > 0 || (groups.value?.length || 0) > 0 || (units.value?.length || 0) > 0
   if (!hasTarget) {
     toast.error('Pilih minimal satu Pegawai, Unit Kerja, atau Kelompok penerima SK di bagian bawah.')
+    
     return false
   }
 
@@ -790,6 +1021,7 @@ const validateSubmissionRequirements = () => {
   const cleanContent = (editor_content.value || '').replace(/<[^>]*>/g, '').trim()
   if (!cleanContent && !filepath.value) {
     toast.error('Naskah dokumen surat wajib diisi pada editor Word sebelum diajukan.')
+    
     return false
   }
 
@@ -800,6 +1032,7 @@ const onPosted = async () => {
   const { valid } = await ref_form.value.validate()
   if (!valid) {
     toast.error('Mohon lengkapi seluruh field bertanda bintang (*)')
+    
     return
   }
 
@@ -817,6 +1050,7 @@ const handleSubmit = async () => {
   const { valid } = await ref_form.value.validate()
   if (!valid) {
     toast.error('Mohon lengkapi seluruh field bertanda bintang (*)')
+    
     return
   }
 
@@ -861,13 +1095,23 @@ onMounted(async () => {
       }
       if (data.template_id) {
         selectedTemplateId.value = data.template_id
+
+        const matchedTpl = (templates.value || []).find(t => t.id === data.template_id)
+        if (matchedTpl) {
+          template_values.value = initTemplateValues(
+            matchedTpl.schema_fields,
+            data.template_values || template_values.value,
+          )
+        }
       }
     }
   } else {
     store.commit('submission/RESET_FORM')
     store.commit('submission/SET_IS_UPDATE', '')
+
     // New submission default
     documentSourceTab.value = 'TEMPLATE'
+
     // Default blank template if user chooses to start typing immediately
     if (!editor_content.value) {
       resetToDefaultBlank()
