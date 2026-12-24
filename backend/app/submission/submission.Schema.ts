@@ -17,7 +17,7 @@ export const SubmissionStatus = {
   APPROVED: "APPROVED",
   PUBLISHED: "PUBLISHED",
   REJECTED: "REJECTED",
-};
+} as const;
 
 export const SubmissionSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -55,7 +55,9 @@ export const SubmissionSchema = z.object({
     .default([]),
   keep_attachment_ids: z.array(z.string()).optional(),
 
-  status: z.string().default(SubmissionStatus.POSTED),
+  status: z
+    .enum([SubmissionStatus.DRAFT, SubmissionStatus.POSTED])
+    .default(SubmissionStatus.POSTED),
 
   groups: z.array(z.string()).default([]),
   users: z.array(z.string()).default([]),

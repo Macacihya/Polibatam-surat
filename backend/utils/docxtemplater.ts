@@ -11,6 +11,7 @@ class Service {
     list_observe: { no: string; text: string }[];
     list_decide: { no: string; text: string }[];
     date: string;
+    submissionId?: string;
   }) {
     try {
       const content_file = fs.readFileSync(
@@ -32,8 +33,11 @@ class Service {
 
       // remove the symbol of title
       const formattedTitle = data.title.replace(/[^a-zA-Z0-9]/g, "");
+      const safeId = data.submissionId
+        ? data.submissionId.replace(/[^a-zA-Z0-9_-]/g, "")
+        : String(Date.now());
 
-      const fileName = `SK ${formattedTitle}.docx`;
+      const fileName = `SK ${formattedTitle}-${safeId}.docx`;
 
       const buffer = doc.getZip().generate({
         type: "nodebuffer",

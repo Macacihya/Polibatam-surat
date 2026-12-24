@@ -225,10 +225,9 @@
                     class="d-flex align-center justify-space-between gap-2 pa-2 rounded border bg-surface"
                   >
                     <a
-                      :href="resolveRepositoryUrl(att.filepath)"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href="#"
                       class="d-flex align-center gap-2 text-primary text-body-2 text-truncate"
+                      @click.prevent="openRepositoryFile(att.filepath)"
                     >
                       <VIcon
                         icon="tabler-file"
@@ -240,9 +239,8 @@
                       <IconBtn
                         size="x-small"
                         color="primary"
-                        :href="resolveRepositoryUrl(att.filepath)"
-                        target="_blank"
                         aria-label="Unduh lampiran"
+                        @click="openRepositoryFile(att.filepath)"
                       >
                         <VIcon
                           icon="tabler-download"
@@ -505,7 +503,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useVuex } from '@/utils/vuex'
 import { toast } from 'vue-sonner'
 import WordDocumentEditor from '@/components/organisms/submission/WordDocumentEditor.vue'
-import { resolveRepositoryUrl } from '@/utils/utils'
+import { openRepositoryFile } from '@/utils/utils'
 
 const store = useVuex()
 const router = useRouter()
@@ -774,7 +772,7 @@ const onChangeDocumentSource = newSource => {
 
 const handleDownloadDocx = () => {
   if (filepath.value) {
-    window.open(filepath.value, '_blank')
+    openRepositoryFile(filepath.value)
   } else {
     toast.info('Dokumen akan otomatis di-generate saat disimpan sebagai draf atau diajukan')
   }

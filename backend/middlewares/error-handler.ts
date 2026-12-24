@@ -1,6 +1,5 @@
 import { logger } from "../lib/logger";
 import { Request, Response, NextFunction } from "express";
-import { inspect } from "util";
 
 export const ErrorHandler = (
   err: Error,
@@ -8,12 +7,14 @@ export const ErrorHandler = (
   res: Response,
   next: NextFunction
 ) => {
-  logger.error(`Request Error:
-        \nError:\n${JSON.stringify(err)}
-        \nHeaders:\n${inspect(req.headers)}
-        \nParams:\n${inspect(req.params)}
-        \nQuery:\n${inspect(req.query)}
-        \nBody:\n${inspect(req.body)}`);
+  logger.error(
+    `Request Error: ${req.method} ${req.originalUrl} | ${err?.message || err}`
+  );
 
-  next();
+  if (res.headersSent) return next(err);
+
+  return res.status(500).json({
+    status: 500,
+    message: "Internal Server Error",
+  });
 };

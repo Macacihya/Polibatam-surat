@@ -90,16 +90,18 @@ export const ErrorResponse = ({ res, error }: { res: Response; error?: any }) =>
     return BadRequest({ res, message: error });
   }
 
-  if (error instanceof Error) {
-    return BadRequest({ res, data: error, message: error.message });
-  }
-
   if (error instanceof ZodError) {
     return BadRequest({
       res,
-      data: error,
-      message: error.issues[0].message,
+      message: error.issues[0]?.message || "Validasi data gagal.",
     });
+  }
+
+  if (error instanceof Error) {
+    if (error.name?.startsWith("PrismaClient")) {
+      return BadRequest({ res, message: "Terjadi kesalahan saat memproses data." });
+    }
+    return BadRequest({ res, message: error.message });
   }
 
   return InternalServerError({ res });

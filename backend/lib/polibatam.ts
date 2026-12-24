@@ -4,6 +4,7 @@ import { polibatamInstance } from "../utils/axios";
 import { Pegawai, Unit } from "../types";
 import userRepository from "../app/user/user.Repository";
 import { ErrorResponse, Ok } from "../utils/api-response";
+import { ENV } from "../constants";
 import prisma from "./prisma";
 
 export const PolibatamAct = {
@@ -15,31 +16,39 @@ export const PolibatamAct = {
 };
 
 class PolibatamClass {
+  private async getServiceToken(): Promise<string> {
+    if (!ENV.POLIBATAM_API_USERNAME || !ENV.POLIBATAM_API_PASSWORD) {
+      throw new Error(
+        "POLIBATAM_API_USERNAME dan POLIBATAM_API_PASSWORD belum dikonfigurasi di environment."
+      );
+    }
+
+    const resLogin = await polibatamInstance({
+      method: "POST",
+      data: {
+        act: PolibatamAct.Login,
+        username: ENV.POLIBATAM_API_USERNAME,
+        password: ENV.POLIBATAM_API_PASSWORD,
+      },
+    });
+
+    if (resLogin.data.error_code === 102)
+      throw new Error(resLogin?.data?.error_desc);
+
+    const secretkey = resLogin?.data?.data?.secretkey;
+
+    return await polibatamInstance({
+      method: "POST",
+      data: {
+        act: PolibatamAct.GetToken,
+        secretkey,
+      },
+    }).then((res) => res.data.data.token);
+  }
+
   async GeneratePegawai(req: Request, res: Response) {
     try {
-      const resLogin = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: "Login",
-          username: "hamim",
-          password: "Hamim123",
-        },
-      });
-
-      if (resLogin.data.error_code === 102)
-        throw new Error(resLogin?.data?.error_desc);
-
-      const secretkey = resLogin?.data?.data?.secretkey;
-
-      const token = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: "GetToken",
-          secretkey: secretkey,
-        },
-      }).then((res) => res.data.data.token);
-
-      console.log("Token => " + token);
+      const token = await this.getServiceToken();
 
       let results: Pegawai[] = [];
 
@@ -103,29 +112,7 @@ class PolibatamClass {
 
   async GenerateUnit(req: Request, res: Response) {
     try {
-      const resLogin = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: "Login",
-          username: "hamim",
-          password: "Hamim123",
-        },
-      });
-
-      if (resLogin.data.error_code === 102)
-        throw new Error(resLogin?.data?.error_desc);
-
-      const secretkey = resLogin?.data?.data?.secretkey;
-
-      const token = await polibatamInstance({
-        method: "POST",
-        data: {
-          act: "GetToken",
-          secretkey: secretkey,
-        },
-      }).then((res) => res.data.data.token);
-
-      console.log("Token => " + token);
+      const token = await this.getServiceToken();
 
       let units: Unit[] = [];
 

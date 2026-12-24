@@ -2,20 +2,34 @@ import { config as configDotenv } from "dotenv";
 
 configDotenv();
 
+const isProd = process.env.NODE_ENV === "production";
+
+const requireSecret = (name: string): string => {
+  const val = process.env[name]?.trim() ?? "";
+  if (!val && isProd) {
+    throw new Error(`Environment variable ${name} wajib diset pada mode produksi.`);
+  }
+  return val;
+};
+
 export const ENV = {
+  NODE_ENV: process.env.NODE_ENV ?? "development",
+  ALLOW_DUMMY_LOGIN: process.env.ALLOW_DUMMY_LOGIN === "true",
+
   APP_URL: process.env.APP_URL ?? "https://sk.polibatam.ac.id/backend",
   POLIBATAM_API_URL:
     process.env.POLIBATAM_API_URL ?? "https://sid.polibatam.ac.id/api/v1.php",
+  POLIBATAM_API_USERNAME: process.env.POLIBATAM_API_USERNAME ?? "",
+  POLIBATAM_API_PASSWORD: process.env.POLIBATAM_API_PASSWORD ?? "",
 
   API_VERSION: process.env.API_VERSION ?? "api/v1",
   API_PORT: process.env.API_PORT ?? "3000",
 
   LOG_DIR: process.env.LOG_DIR ?? "./logs",
 
-  ENCRYPTION_KEY:
-    process.env.ENCRYPTION_KEY ?? "sdfsdfsd345jbjbefjsh345hj34g5hjg",
+  ENCRYPTION_KEY: requireSecret("ENCRYPTION_KEY"),
 
-  JWT_SECRET: process.env.JWT_SECRET ?? "ca15ea787cbba167897603f9c0ec7b96",
+  JWT_SECRET: requireSecret("JWT_SECRET"),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN ?? "7d",
 
   FRONTEND_URL: process.env.FRONTEND_URL ?? "http://localhost:5173",

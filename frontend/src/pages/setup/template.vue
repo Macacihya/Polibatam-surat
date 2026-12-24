@@ -137,9 +137,9 @@
               <template #item.filepath="{ item }">
                 <a
                   v-if="item.filepath"
-                  :href="item.filepath"
-                  target="_blank"
+                  href="#"
                   class="d-flex align-center text-primary text-caption font-weight-medium"
+                  @click.prevent="openRepositoryFile(item.filepath)"
                 >
                   <VIcon
                     icon="tabler-file-text"
@@ -658,6 +658,7 @@
 import Swal from 'sweetalert2'
 import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
+import { openRepositoryFile } from '@/utils/utils'
 
 definePage({
   meta: {

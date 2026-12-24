@@ -115,10 +115,9 @@
                 </div>
                 <div class="d-flex align-center gap-2 flex-wrap text-body-2">
                   <a
-                    :href="resolvedTteUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href="#"
                     class="text-primary font-weight-medium text-decoration-underline"
+                    @click.prevent="openRepositoryFile(profile.tte_link)"
                   >
                     {{ profile.tte_link }}
                   </a>
@@ -216,7 +215,7 @@
 
                 <!-- Pratinjau Gambar TTE jika file gambar -->
                 <VCol
-                  v-if="isTteImage && resolvedTteUrl"
+                  v-if="isTteImage && ttePreviewUrl"
                   cols="12"
                 >
                   <div class="border rounded pa-3 bg-var-theme-background d-inline-block">
@@ -224,7 +223,7 @@
                       Pratinjau Berkas TTE Saat Ini:
                     </div>
                     <img
-                      :src="resolvedTteUrl"
+                      :src="ttePreviewUrl"
                       alt="Pratinjau TTE"
                       style="max-height: 120px; max-width: 100%; object-fit: contain;"
                     >
@@ -259,7 +258,7 @@
 </template>
 
 <script setup>
-import { getRoleMeta, resolveRepositoryUrl } from '@/utils/utils'
+import { fetchRepositoryBlobUrl, getRoleMeta, openRepositoryFile } from '@/utils/utils'
 import { toast } from 'vue-sonner'
 
 const store = useVuex()
@@ -286,13 +285,36 @@ const fullName = computed(() => {
 
 const roleMeta = computed(() => getRoleMeta(profile.value))
 
-const resolvedTteUrl = computed(() => resolveRepositoryUrl(profile.value?.tte_link))
+const ttePreviewUrl = ref('')
 
 const isTteImage = computed(() => {
   const raw = profile.value?.tte_link || ''
 
   return /\.(png|jpe?g|webp|gif)$/i.test(raw)
 })
+
+const revokeTtePreview = () => {
+  if (ttePreviewUrl.value && ttePreviewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(ttePreviewUrl.value)
+  }
+  ttePreviewUrl.value = ''
+}
+
+watch(
+  () => profile.value?.tte_link,
+  async link => {
+    revokeTtePreview()
+    if (!link || !/\.(png|jpe?g|webp|gif)$/i.test(link)) return
+    try {
+      ttePreviewUrl.value = await fetchRepositoryBlobUrl(link)
+    } catch {
+      ttePreviewUrl.value = ''
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(revokeTtePreview)
 
 const tteUrlValidator = value => {
   if (!value || !String(value).trim()) return true

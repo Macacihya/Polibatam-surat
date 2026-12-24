@@ -297,10 +297,10 @@ const document = {
           type: response.headers?.["content-type"] || "application/pdf",
         });
         const url = window.URL.createObjectURL(blob);
-        const link = document.createElement("a");
+        const link = window.document.createElement("a");
         link.href = url;
         link.setAttribute("download", resolvedName);
-        document.body.appendChild(link);
+        window.document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);

@@ -7,7 +7,23 @@ import prisma from "../lib/prisma";
 import path from "path";
 import { InternalServerError } from "../utils/api-response";
 import { ErrorHandler } from "../middlewares/error-handler";
+import { VerifyAuthToken } from "../middlewares/auth";
+import { serveAuthorizedRepositoryFile } from "../middlewares/repository-auth";
+import { ENV } from "../constants";
 import { logWithoutConsole } from "./logger";
+
+export function isAllowedCorsOrigin(
+  origin: string | undefined,
+  allowedRaw: string = ENV.FRONTEND_URL
+): boolean {
+  if (!origin) return true;
+  const normalizedOrigin = origin.trim().replace(/\/+$/, "");
+  const allowedList = String(allowedRaw || "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  return allowedList.includes(normalizedOrigin);
+}
 
 class App {
   public express: Application;
@@ -31,12 +47,18 @@ class App {
 
   private middlewares(): void {
     this.express
-      .use(cors({ exposedHeaders: ["Content-Disposition"] }))
+      .use(
+        cors({
+          origin: (origin, callback) => {
+            callback(null, isAllowedCorsOrigin(origin));
+          },
+          exposedHeaders: ["Content-Disposition"],
+        })
+      )
       .use(logger("dev"))
       .use(express.json())
       .use(express.urlencoded({ extended: false }))
-      .use(cookieParser())
-      .use(express.static("public"));
+      .use(cookieParser());
   }
 
   private disableSettings(): void {
@@ -50,8 +72,13 @@ class App {
     this.express.use(`${preRoute}/`, routes);
 
     // document
+    // document repository (authenticated + per-file-type authorization, default DENY)
     const publicDir = path.join(process.cwd(), "public");
-    this.express.use("/repository", express.static(publicDir));
+    this.express.use(
+      "/repository",
+      VerifyAuthToken,
+      serveAuthorizedRepositoryFile
+    );
 
     this.express.get("/", (req: Request, res: Response) => {
       res.sendFile(path.join(publicDir, "index.html"));
@@ -59,8 +86,7 @@ class App {
   }
 
   private errorHandler(): void {
-    // this.express.use(ErrorHandler);
-    console.log("error");
+    this.express.use(ErrorHandler);
   }
 
   // ===============================================================================

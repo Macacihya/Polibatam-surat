@@ -61,6 +61,23 @@ export function getDefaultTemplatePath(): string {
   return path.resolve(PUBLIC_ROOT, DEFAULT_TEMPLATE_REL);
 }
 
+export function replaceNumberPlaceholders(
+  text: string,
+  code?: string | null,
+  options?: { escapeHtml?: boolean }
+): string {
+  const cleanCode = String(code || "").trim();
+  if (!text || !cleanCode) return text;
+  const safeVal = options?.escapeHtml ? escapeHtml(cleanCode) : cleanCode;
+  return text
+    .replace(
+      /(?:<<|&lt;&lt;)\s*(?:NO\.?\s*_?\s*(?:SK|SURAT)|NOMOR(?:\s*(?:SK|SURAT))?)\s*(?:>>|&gt;&gt;)/gi,
+      () => safeVal
+    )
+    .replace(/\{\s*(?:code|nomor|nomor_surat|no_sk)\s*\}/gi, () => safeVal)
+    .replace(/\.\.\.\/PL29\/\.\.\.\/\d{4}/gi, () => safeVal);
+}
+
 function cleanTemplatePlaceholders(
   text: string,
   replacements?: Record<string, string>
@@ -70,8 +87,11 @@ function cleanTemplatePlaceholders(
   if (replacements) {
     for (const [key, val] of Object.entries(replacements)) {
       if (val !== undefined && val !== null && val !== "") {
-        out = out.replace(new RegExp(`\\{${key}\\}`, "g"), val);
+        out = out.replace(new RegExp(`\\{${key}\\}`, "g"), () => val);
       }
+    }
+    if (replacements.code) {
+      out = replaceNumberPlaceholders(out, replacements.code);
     }
   }
 

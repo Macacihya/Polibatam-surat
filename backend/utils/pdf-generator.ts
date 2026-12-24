@@ -3,7 +3,7 @@ import path from "path";
 import * as cheerio from "cheerio";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer-core";
-import { docxToHtml, resolvePublicDocxPath } from "./docx-editor";
+import { docxToHtml, replaceNumberPlaceholders, resolvePublicDocxPath } from "./docx-editor";
 
 const PUBLIC_ROOT = path.resolve(process.cwd(), "public");
 const PDF_DIR = path.join(PUBLIC_ROOT, "pdf");
@@ -21,6 +21,14 @@ function findBrowserExecutable(): string | undefined {
   ].filter((p): p is string => Boolean(p));
 
   return candidates.find((p) => fs.existsSync(p));
+}
+
+export function sanitizePdfHtml(html: string): string {
+  return String(html || "")
+    .replace(/<(script|iframe|object|embed|link|meta|base|form)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|iframe|object|embed|link|meta|base|form)\b[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|file):[^"']*\2/gi, '$1=$2#$2');
 }
 
 function escapeHtml(value: string): string {
@@ -237,6 +245,12 @@ export async function generateOfficialPdf(params: {
     }
   }
 
+  if (bodyHtml && params.code && params.code !== "-") {
+    bodyHtml = replaceNumberPlaceholders(bodyHtml, params.code, {
+      escapeHtml: true,
+    });
+  }
+
   const safeName = (params.outputFilename || `DOC-${Date.now()}.pdf`).replace(
     /[^a-zA-Z0-9._-]/g,
     "_"
@@ -255,7 +269,7 @@ export async function generateOfficialPdf(params: {
         code: params.code,
         type: params.type,
         dateText: params.dateText,
-        bodyHtml,
+        bodyHtml: sanitizePdfHtml(bodyHtml),
         signerName: params.signerName,
         signerNip: params.signerNip,
         signerRole: params.signerRole,
@@ -270,6 +284,15 @@ export async function generateOfficialPdf(params: {
       });
       try {
         const page = await browser.newPage();
+        await page.setJavaScriptEnabled(false);
+        await page.setRequestInterception(true);
+        page.on("request", (req) => {
+          const url = req.url();
+          if (url.startsWith("data:") || url === "about:blank") {
+            return req.continue();
+          }
+          return req.abort();
+        });
         await page.setContent(fullHtml, { waitUntil: "load" });
         await page.pdf({
           path: pdfFilePath,

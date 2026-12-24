@@ -11,10 +11,11 @@ import numberingRepository from "../numbering/numbering.Repository";
 import verificationRepository from "../verification/verification.Repository";
 import moment from "moment";
 import { DocxTemplateService } from "../../utils/docxtemplater";
-import { NUM_ALPHABET, USER_ROLE, normalizeUserRole } from "../../constants";
+import { NUM_ALPHABET, USER_ROLE, isAdminUser, normalizeUserRole } from "../../constants";
 import { notifyUsersByEmail } from "../../utils/mailer";
 import { generateDocumentBarcode } from "../../utils/barcode";
 import { generateOfficialPdf } from "../../utils/pdf-generator";
+import { replaceNumberPlaceholders } from "../../utils/docx-editor";
 
 type PendingEmail = {
   userIds: string[];
@@ -24,6 +25,23 @@ type PendingEmail = {
 };
 
 class SubmissionRepository {
+  private assertAllStagesApproved(submission: {
+    status: string;
+    total_stages?: number | null;
+    verifications?: { status: string; stage: number }[];
+  }) {
+    const verifications = submission.verifications || [];
+    const required = Math.max(1, Number(submission.total_stages) || verifications.length || 1);
+    const allApproved =
+      verifications.length >= required &&
+      verifications.every((v) => v.status === "APPROVED");
+    if (!allApproved) {
+      throw new Error(
+        "Seluruh tahap verifikasi wajib berstatus APPROVED sebelum disetujui atau diterbitkan."
+      );
+    }
+  }
+
   private dispatchPendingEmails(emails: PendingEmail[]) {
     if (!emails.length) return;
     void Promise.allSettled(
@@ -392,15 +410,21 @@ class SubmissionRepository {
           ]
         : undefined;
 
-      // Admins: base + (optional) search
-      if (user.is_admin) {
+      // Admins: hide other users' DRAFT submissions
+      if (isAdminUser(user)) {
+        const adminDraftFilter: Prisma.tbl_submissionWhereInput = {
+          OR: [
+            { status: { not: SubmissionStatus.DRAFT } },
+            { creator_id: user.id },
+          ],
+        };
         const where: Prisma.tbl_submissionWhereInput = {
           ...baseWhere,
-          ...(searchOR && { OR: searchOR }),
+          AND: [adminDraftFilter, ...(searchOR ? [{ OR: searchOR }] : [])],
         };
         const metaWhere: Prisma.tbl_submissionWhereInput = {
           ...baseFilter,
-          ...(searchOR && { OR: searchOR }),
+          AND: [adminDraftFilter, ...(searchOR ? [{ OR: searchOR }] : [])],
         };
 
         const [results, count, meta] = await Promise.all([
@@ -444,7 +468,12 @@ class SubmissionRepository {
 
       const accessOR: Prisma.tbl_submissionWhereInput[] = [
         { creator_id: user.id },
-        { verifications: { some: { verifier_id: user.id } } },
+        {
+          AND: [
+            { status: { not: SubmissionStatus.DRAFT } },
+            { verifications: { some: { verifier_id: user.id } } },
+          ],
+        },
         {
           AND: [
             { status: { not: SubmissionStatus.DRAFT } },
@@ -612,25 +641,26 @@ class SubmissionRepository {
       return { status: "not_found" as const, submission: null, isTagged: false };
     }
 
+    const isCreator = submission.creator_id === user?.id;
+    // DRAFT milik orang lain selalu tersembunyi untuk semua peran
+    if (submission.status === SubmissionStatus.DRAFT) {
+      return {
+        status: isCreator ? ("ok" as const) : ("forbidden" as const),
+        submission,
+        isTagged: false,
+      };
+    }
+
     const role = normalizeUserRole(user);
     const isAdminOrTuOrPimpinan = (
       [USER_ROLE.ADMIN, USER_ROLE.STAFF_TU, USER_ROLE.PIMPINAN] as string[]
     ).includes(role);
-    const isCreator = submission.creator_id === user?.id;
     const isAssignedVerifier = submission.verifications?.some(
       (v: any) => v.verifier_id === user?.id || v.verifier?.nip === user?.nip
     );
 
-    let isStageVerifier = false;
-    if (!isAdminOrTuOrPimpinan && !isCreator && !isAssignedVerifier && user?.id) {
-      const stageVerifier = await prisma.tbm_verification_stage_verifier.findFirst({
-        where: { user_id: user.id },
-      });
-      isStageVerifier = Boolean(stageVerifier);
-    }
-
     let isTagged = false;
-    if (submission.status !== SubmissionStatus.DRAFT && user?.id) {
+    if (user?.id) {
       const directUser = submission.users?.some((u: any) => u.user_id === user.id);
       const directUnit =
         Boolean(user.unit?.trim()) &&
@@ -650,7 +680,6 @@ class SubmissionRepository {
       isAdminOrTuOrPimpinan ||
       isCreator ||
       isAssignedVerifier ||
-      isStageVerifier ||
       isTagged;
 
     return {
@@ -850,12 +879,17 @@ class SubmissionRepository {
 
       if (
         existingSubmission?.status === SubmissionStatus.REJECTED &&
-        !modifier.is_admin
+        !isAdminUser(modifier)
       ) {
         throw new Error("Pengajuan yang sudah ditolak permanen tidak dapat diubah atau diajukan ulang.");
       }
 
       if (
+        existingSubmission?.status === SubmissionStatus.DRAFT &&
+        payload.status === SubmissionStatus.POSTED
+      ) {
+        await this.initializeVerificationStages(tx, submission, pendingEmails);
+      } else if (
         (existingSubmission?.status == SubmissionStatus.REVISION ||
           existingSubmission?.status == SubmissionStatus.REJECTED) &&
         payload.status == SubmissionStatus.POSTED
@@ -1045,6 +1079,26 @@ class SubmissionRepository {
   }) {
     const pendingEmails: PendingEmail[] = [];
     const result = await prisma.$transaction(async (tx) => {
+      if (
+        status === SubmissionStatus.APPROVED ||
+        status === SubmissionStatus.PUBLISHED
+      ) {
+        const current = await tx.tbl_submission.findFirst({
+          where: { id: submission_id, is_deleted: false },
+          include: { verifications: { orderBy: { stage: "asc" } } },
+        });
+        if (!current) throw new Error("Pengajuan tidak ditemukan.");
+        if (
+          status === SubmissionStatus.PUBLISHED &&
+          current.status !== SubmissionStatus.APPROVED
+        ) {
+          throw new Error(
+            "Pengajuan hanya dapat diterbitkan setelah berstatus APPROVED."
+          );
+        }
+        this.assertAllStagesApproved(current);
+      }
+
       const submission = await tx.tbl_submission.update({
         where: { id: submission_id },
         include: { creator: true },
@@ -1081,6 +1135,7 @@ class SubmissionRepository {
               list_observe: list_observe,
               list_decide: list_decide,
               date: moment(submission.pickup_plan).format("DD MMMM YYYY"),
+              submissionId: submission.id,
             });
 
             if (!filepath) throw new Error("Gagal membuat surat keputusan");
@@ -1127,8 +1182,13 @@ class SubmissionRepository {
       });
       if (!submission) throw new Error("Pengajuan tidak ditemukan.");
 
-      // Validate all verifiers exist in the database
+      // Validate all verifiers exist in the database and exclude creator (anti self-approval)
       const verifierIds = verifiers.map((v) => v.verifier_id);
+      if (submission.creator_id && verifierIds.includes(submission.creator_id)) {
+        throw new Error(
+          "Pengusul tidak dapat ditunjuk sebagai verifikator pada pengajuannya sendiri."
+        );
+      }
       const existingUsers = await tx.tbm_user.findMany({
         where: { id: { in: verifierIds }, is_deleted: false },
       });
@@ -1138,11 +1198,14 @@ class SubmissionRepository {
         );
       }
 
-      // Default stage names (Administrasi -> Wakil Direktur -> Direktur)
+      const dbStages = await tx.tbm_verification_stage.findMany({
+        select: { id: true, name: true },
+      });
       const stageNameMap: Record<number, string> = {
-        1: "Verifikasi Administrasi",
+        1: "Verifikasi Kepala Unit",
         2: "Verifikasi Wakil Direktur",
         3: "Pengesahan Direktur",
+        ...Object.fromEntries(dbStages.map((s) => [s.id, s.name])),
       };
 
       // Remove existing verifications for this submission
@@ -1274,8 +1337,6 @@ class SubmissionRepository {
         isUnitLeaderForCreator = unit?.leader_id === user.id;
       }
 
-      const isAdmin =
-        Boolean(user.is_admin) || normalizeUserRole(user) === USER_ROLE.ADMIN;
       if (submission.creator_id && submission.creator_id === user.id) {
         throw new Error(
           "Anda tidak dapat memverifikasi pengajuan yang Anda buat sendiri."
@@ -1288,20 +1349,19 @@ class SubmissionRepository {
         );
       }
 
+      // Bila tahap memiliki verifier_id, hanya orang tersebut yang boleh memutus (Admin wajib lewat ReplaceStageVerifier)
       const isStageCandidate = Boolean(
         stageConfig?.verifiers.some((v) => v.user_id === user.id)
       );
-      const isAuthorized =
-        isAdmin ||
-        currentVerification.verifier_id === user.id ||
-        currentVerification.verifier?.nip === user.nip ||
-        currentVerification.verifier_id === user.nip ||
-        isStageCandidate ||
-        isUnitLeaderForCreator;
+      const isAuthorized = currentVerification.verifier_id
+        ? currentVerification.verifier_id === user.id ||
+          currentVerification.verifier?.nip === user.nip ||
+          currentVerification.verifier_id === user.nip
+        : isStageCandidate || isUnitLeaderForCreator;
 
       if (!isAuthorized) {
         throw new Error(
-          "Anda tidak memiliki hak akses untuk memverifikasi tahap ini."
+          "Anda tidak memiliki hak akses untuk memverifikasi tahap ini. Admin harus mengganti verifikator terlebih dahulu."
         );
       }
 
@@ -1516,6 +1576,7 @@ class SubmissionRepository {
           list_observe,
           list_decide,
           date: moment(submission.pickup_plan).format("DD MMMM YYYY"),
+          submissionId: submission.id,
         });
 
         if (!finalFilepath) throw new Error("Gagal membuat borang surat keputusan");
@@ -1609,11 +1670,13 @@ class SubmissionRepository {
 
       if (!submission) throw new Error("Pengajuan tidak ditemukan.");
       if (
-        [
-          SubmissionStatus.APPROVED,
-          SubmissionStatus.PUBLISHED,
-          SubmissionStatus.REJECTED,
-        ].includes(submission.status)
+        (
+          [
+            SubmissionStatus.APPROVED,
+            SubmissionStatus.PUBLISHED,
+            SubmissionStatus.REJECTED,
+          ] as string[]
+        ).includes(submission.status)
       ) {
         throw new Error(
           `Tidak dapat mengganti verifikator karena pengajuan berstatus ${submission.status}.`
@@ -1727,6 +1790,12 @@ class SubmissionRepository {
     if (!submissionRelations) {
       throw new Error("Pengajuan tidak ditemukan.");
     }
+    if (submissionRelations.status !== SubmissionStatus.APPROVED) {
+      throw new Error(
+        `Pengajuan berstatus ${submissionRelations.status}. Hanya pengajuan berstatus APPROVED yang dapat diterbitkan.`
+      );
+    }
+    this.assertAllStagesApproved(submissionRelations);
 
     const submissionUsers =
       submissionRelations.users?.map((u: any) => u.user_id) ?? [];
@@ -1791,15 +1860,23 @@ class SubmissionRepository {
       ""
     ).trim();
 
+    const publishedEditorContent = submissionRelations.editor_content
+      ? replaceNumberPlaceholders(submissionRelations.editor_content, finalCode, {
+          escapeHtml: true,
+        })
+      : submissionRelations.editor_content;
+
     let finalFilepath = sourceFilepath;
     if (!sourceFilepath.toLowerCase().endsWith(".pdf")) {
+      const escapeHtml = (v: string) =>
+        v.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] as string));
       const toHtmlList = (label: string, val: Prisma.JsonValue | null | undefined) =>
         Array.isArray(val) && val.length > 0
-          ? `<p><strong>${label}:</strong></p><ol>${val.map((i) => `<li>${String(i)}</li>`).join("")}</ol>`
+          ? `<p><strong>${escapeHtml(label)}:</strong></p><ol>${val.map((i) => `<li>${escapeHtml(String(i))}</li>`).join("")}</ol>`
           : "";
 
       const structuredHtml =
-        !submissionRelations.editor_content && !sourceFilepath
+        !publishedEditorContent && !sourceFilepath
           ? [
               toHtmlList("Menimbang", submissionRelations.list_consider),
               toHtmlList("Mengingat", submissionRelations.list_observe),
@@ -1815,7 +1892,7 @@ class SubmissionRepository {
         code: finalCode,
         type: resolvedType,
         dateText,
-        bodyHtml: submissionRelations.editor_content || structuredHtml,
+        bodyHtml: publishedEditorContent || structuredHtml,
         docxFilepath: sourceFilepath || null,
         signerName: signer.nama,
         signerNip: signer.nip,
@@ -1866,6 +1943,10 @@ class SubmissionRepository {
         where: { id: submission_id },
         data: {
           filepath: finalFilepath,
+          ...(publishedEditorContent !== null &&
+            publishedEditorContent !== undefined && {
+              editor_content: publishedEditorContent,
+            }),
           status: SubmissionStatus.PUBLISHED,
           published_at: new Date(),
         },

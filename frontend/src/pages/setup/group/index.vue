@@ -47,8 +47,7 @@
           @update:options="refetch"
         >
           <template #[`item.note`]="{ item }">
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <span v-html="item.note?.length > 50 ? item.note.slice(0, 50) + '...' : item.note" />
+            <span>{{ formatPlainNote(item.note, 50) }}</span>
           </template>
           
           <template #[`item.created_at`]="{ item }">

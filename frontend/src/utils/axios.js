@@ -1,8 +1,14 @@
 import axios from 'axios'
+import { IS_DEMO_MODE } from './utils'
+import { handleDemoRequest } from './demoMock'
 
 const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
 })
+
+if (IS_DEMO_MODE) {
+  axiosInstance.defaults.adapter = config => handleDemoRequest(config)
+}
 
 axiosInstance.interceptors.request.use(config => {
   const token = localStorage.getItem('App-Token')

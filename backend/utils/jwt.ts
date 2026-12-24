@@ -1,11 +1,11 @@
-import jwt from "jsonwebtoken";
+import jwt, { SignOptions } from "jsonwebtoken";
 import { ENV } from "../constants";
 
 export const EncryptToken = (payload: any) => {
-  return jwt.sign(payload, ENV.JWT_SECRET);
+  return jwt.sign(payload, ENV.JWT_SECRET, {
+    expiresIn: ENV.JWT_EXPIRES_IN as SignOptions["expiresIn"],
+  });
 };
-
-// { expiresIn: ENV.JWT_EXPIRES_IN }
 
 export const DecryptToken = (token: string) => {
   return jwt.verify(token, ENV.JWT_SECRET);

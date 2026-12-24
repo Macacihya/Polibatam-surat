@@ -79,20 +79,115 @@ export const isStaffTU = (user = getCurrentUser()) => getUserRole(user || getCur
 
 export const isPimpinan = (user = getCurrentUser()) => getUserRole(user || getCurrentUser()) === USER_ROLE.PIMPINAN
 
+export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
+
 export const getBackendOrigin = () => {
   const base = import.meta.env.VITE_API_BASE_URL || ''
 
   return base.replace(/\/api\/v1\/?$/, '')
 }
 
+export const isRepositoryFile = raw => {
+  if (!raw) return false
+  const str = String(raw).trim()
+  if (!str) return false
+  if (/^(data:|blob:)/i.test(str)) return false
+  if (/^https?:\/\//i.test(str)) return /\/repository\//i.test(str)
+
+  return true
+}
+
 export const resolveRepositoryUrl = raw => {
   if (!raw) return ''
   const str = String(raw).trim()
   if (!str) return ''
-  if (/^https?:\/\//i.test(str)) return str
+  if (/^(https?:|data:|blob:)/i.test(str)) return str
+  if (IS_DEMO_MODE) {
+    const label = encodeURIComponent(str.split('/').pop() || 'Pratinjau Berkas Demo')
+
+    return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="84"><rect width="100%25" height="100%25" fill="%23f8fafc" stroke="%2394a3b8"/><text x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="12" fill="%230f172a">${label}</text></svg>`
+  }
   const clean = str.replace(/^\/?(repository\/|public\/)?/, '')
 
   return `${getBackendOrigin()}/repository/${clean}`
+}
+
+export const fetchRepositoryBlobUrl = async raw => {
+  if (!raw) return ''
+  const str = String(raw).trim()
+  if (!str) return ''
+  if (IS_DEMO_MODE || !isRepositoryFile(str))
+    return resolveRepositoryUrl(str)
+
+  const repoIdx = str.indexOf('/repository/')
+  const clean = (repoIdx !== -1 ? str.slice(repoIdx + '/repository/'.length) : str)
+    .replace(/^\/?(repository\/|public\/)?/, '')
+
+  const { default: axiosInstance } = await import('./axios')
+  const response = await axiosInstance({
+    url: `${getBackendOrigin()}/repository/${clean}`,
+    method: 'GET',
+    responseType: 'blob',
+  })
+
+  return URL.createObjectURL(response.data)
+}
+
+export const isSafeHttpUrl = raw => {
+  try {
+    const parsed = new URL(String(raw || '').trim())
+
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export const openRepositoryFile = async raw => {
+  if (!raw) return
+  const str = String(raw).trim()
+  if (!str) return
+
+  if (IS_DEMO_MODE || !isRepositoryFile(str)) {
+    const resolved = resolveRepositoryUrl(str)
+    if (!isSafeHttpUrl(resolved)) return
+    window.open(resolved, '_blank', 'noopener,noreferrer')
+
+    return
+  }
+
+  // Open tab synchronously inside click gesture to avoid browser popup blocker
+  const tab = window.open('', '_blank')
+  try {
+    const blobUrl = await fetchRepositoryBlobUrl(str)
+    if (!blobUrl) {
+      tab?.close()
+
+      return
+    }
+    if (tab) {
+      tab.location.href = blobUrl
+    } else {
+      window.open(blobUrl, '_blank', 'noopener,noreferrer')
+    }
+    if (blobUrl.startsWith('blob:')) {
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+    }
+  } catch (err) {
+    tab?.close()
+    const { toast } = await import('vue-sonner')
+    let msg = 'Gagal membuka berkas.'
+    if (err?.response?.data instanceof Blob) {
+      try {
+        msg = JSON.parse(await err.response.data.text())?.message || msg
+      } catch {
+        // fallback message
+      }
+    } else if (err?.response?.data?.message) {
+      msg = err.response.data.message
+    }
+    toast.error(msg)
+  }
 }
 
 export const formatCalendar = date => {
